@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { Megaphone } from "lucide-react";
 import { apiFetch } from "@/lib/apiFetch";
@@ -13,17 +14,12 @@ interface Announcement {
   created_at?: string | null;
 }
 
-export default function AnnouncementsPage() {
-  const [announcementId, setAnnouncementId] = useState("");
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    setAnnouncementId(new URLSearchParams(window.location.search).get("id") || "");
-    setReady(true);
-  }, []);
+function AnnouncementsFeed() {
+  const searchParams = useSearchParams();
+  const announcementId = searchParams.get("id") || "";
 
   const announcementsQuery = useQuery<Announcement[]>({
     queryKey: ["announcements", "notification-feed", announcementId],
-    enabled: ready,
     queryFn: async () => {
       const qs = announcementId ? `?id=${encodeURIComponent(announcementId)}` : "";
       const data = await apiFetch<any>(`/api/announcements${qs}`);
@@ -62,5 +58,13 @@ export default function AnnouncementsPage() {
         ))}
       </section>
     </main>
+  );
+}
+
+export default function AnnouncementsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-slate-50 p-8 text-center text-sm text-slate-500">Loading announcements…</div>}>
+      <AnnouncementsFeed />
+    </Suspense>
   );
 }

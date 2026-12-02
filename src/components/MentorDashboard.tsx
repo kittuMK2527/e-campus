@@ -82,13 +82,13 @@ const MentorExamMarksStudio = dynamic(() => import("./MentorExamMarksStudio").th
 // Latency #8: these two tabs are ~3,800 lines; load them only when opened.
 const MentorWeeklyPlanStudio = dynamic(() => import("./WeeklyPlanStudio").then(m => m.MentorWeeklyPlanStudio), { ssr: false });
 const SkillTrackerPanel = dynamic(() => import("./SkillTrackerPanel").then(m => m.SkillTrackerPanel), { ssr: false });
+const StudentLogStudio = dynamic(() => import("./mentor/StudentLogStudio").then(m => m.StudentLogStudio), { ssr: false });
 
 import { CourseInfoButton } from "./CourseInfoModal";
 import { formatDate, formatTimeLabel, isSubjectNameMatch, resolveClassGroupDetailsFromState, parseDbDate, isCohortMatching, isCohortMatch, getDeptFromClassGroup, evaluateDailyStudentAttendance, isExamDate, isSkillSubject, isAcademicSubject, calculateWeekOffsetForDate, isSlotOverlappingExamWindow, parseTimeToMinutes, mapDayOrderToDayName, isTimeSlotMatch } from "@/lib/utils";
 import { Pagination } from "@/components/ui/Pagination";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Dialog } from "@/components/ui/dialog";
-import { StudentLogStudio } from "./mentor/StudentLogStudio";
 
 const formatPunchTime = (timeStr?: string | null) => {
   if (!timeStr) return "—";

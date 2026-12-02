@@ -190,10 +190,11 @@ export async function GET(request: Request) {
       ? { sql: "SELECT * FROM academic_events WHERE college_id = ? OR college_id IS NULL ORDER BY date ASC", params: [collegeId] }
       : { sql: "SELECT * FROM academic_events ORDER BY date ASC" };
     const calendarFailures: QueryFailure[] = [];
-    let [yearsRows, academicEvents] = await db.multiQuery(
+    const [initialYearsRows, academicEvents] = await db.multiQuery(
       [{ sql: "SELECT year_name FROM academic_years" }, eventsSlice],
       calendarFailures
     );
+    let yearsRows = initialYearsRows;
     if (calendarFailures.length > 0) {
       // A failed slice reads as an empty list: the calendar would show no holidays
       // and no years, and nothing on screen would say the read was incomplete.

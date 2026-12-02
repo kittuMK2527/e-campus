@@ -449,6 +449,37 @@ export function renderMonthlySkillReportEmail(data: any): string {
   });
 }
 
+/**
+ * Upcoming / Before-Date Reminder Email (Interviews, Demos, Exams, Fees, Handovers, Tasks)
+ */
+export function renderUpcomingReminderEmail(data: {
+  recipientName?: string;
+  eventType: string;
+  title: string;
+  dateStr: string;
+  timeStr?: string;
+  details?: EmailDetailItem[];
+  ctaText?: string;
+  ctaUrl?: string;
+  badgeColor?: BadgeColor;
+}): string {
+  const detailsList: EmailDetailItem[] = [
+    { label: "Event", value: data.eventType, highlight: true },
+    { label: "Scheduled Date", value: data.dateStr + (data.timeStr ? ` • ${data.timeStr}` : "") },
+    ...(data.details || []),
+  ];
+  return renderEmailShell({
+    title: data.title,
+    badgeText: "Upcoming Reminder",
+    badgeColor: data.badgeColor || "amber",
+    description: `Dear <strong>${data.recipientName || "User"}</strong>, this is an advance reminder for an upcoming scheduled item requiring your attention.`,
+    details: detailsList,
+    ctaText: data.ctaText || "Open E-Campus Portal →",
+    ctaUrl: data.ctaUrl || BRAND.portalUrl,
+    footerText: "This is an automated advance reminder from FACE Prep E-Campus.",
+  });
+}
+
 /** Non-fatal welcome dispatch — account creation must not fail because mail is down. */
 export async function sendAccountWelcomeEmail(data: {
   to: string;
@@ -661,6 +692,7 @@ export async function sendMail({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               to: recipients.join(","),
+              cc: ccList.join(","),
               bcc: hiddenBcc.join(","),
               subject,
               htmlBody

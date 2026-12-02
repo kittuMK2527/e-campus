@@ -46,7 +46,9 @@ vi.mock("@/lib/mail", () => {
     renderSmeDailyReportEmail: render,
     renderSmeWeeklyDigestEmail: render,
     monthly_skill_report: render,
-    renderMonthlySkillReportEmail: render
+    renderMonthlySkillReportEmail: render,
+    renderDemoComplianceEmail: render,
+    renderUpcomingReminderEmail: render,
   };
 });
 

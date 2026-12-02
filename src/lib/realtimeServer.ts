@@ -12,7 +12,7 @@ import { logger } from "./logger";
  * instance, not per user) and delivers rows it has not already delivered.
  */
 const INSTANCE_ID = `inst_${crypto.randomBytes(4).toString("hex")}`;
-const OUTBOX_POLL_MS = 2000;
+const OUTBOX_POLL_MS = Math.max(1000, Number(process.env.REALTIME_OUTBOX_POLL_MS || 4000));
 const OUTBOX_OVERLAP_MS = 5000; // re-read a small window to catch late commits; dedupe by event_id
 const OUTBOX_RETENTION_SQL = "DELETE FROM event_outbox WHERE created_at::timestamptz < NOW() - INTERVAL '1 day'";
 const SEEN_LIMIT = 5000;

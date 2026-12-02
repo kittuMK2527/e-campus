@@ -23,24 +23,21 @@ export default function AdminTabPage() {
   const params = useParams();
   const rawTab = (params?.tab as string) || "overview";
   const routeTab = normalizeAdminTab(rawTab);
-  const [activeTab, setActiveTab] = useState<string>(routeTab);
-
-  useEffect(() => {
-    if (routeTab) setActiveTab(routeTab);
-  }, [routeTab]);
+  const [overrideTab, setOverrideTab] = useState<{ forRoute: string; tab: string } | null>(null);
+  const activeTab = overrideTab?.forRoute === routeTab ? overrideTab.tab : routeTab;
 
   useEffect(() => {
     const onPopState = () => {
       const parts = window.location.pathname.split("/").filter(Boolean);
       const tabFromUrl = normalizeAdminTab(parts[1] || "overview");
-      setActiveTab(tabFromUrl);
+      setOverrideTab({ forRoute: routeTab, tab: tabFromUrl });
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, []);
+  }, [routeTab]);
 
   const handleTabChange = useCallback((newTab: string) => {
-    setActiveTab(newTab);
+    setOverrideTab({ forRoute: routeTab, tab: newTab });
     if (typeof window !== "undefined") {
       const cleanTab = newTab.split("?")[0];
       const targetUrl = `/admin/${cleanTab}`;

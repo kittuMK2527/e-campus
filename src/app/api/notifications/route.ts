@@ -6,8 +6,21 @@ import { requireAuth } from "@/lib/authGuard";
 import { notifyRealtimeEvent } from "@/lib/realtimeServer";
 import { dispatchSystemNotification } from "@/lib/notifications";
 import { processUpcomingDemoReminders } from "@/lib/demoReminderCheck";
+import { processAllUpcomingReminders } from "@/lib/upcomingReminders";
 import crypto from "crypto";
 import { canActOnCollege } from "@/lib/requestScope";
+
+const UPCOMING_SCAN_INTERVAL_MS = 15 * 60 * 1000;
+let lastUpcomingScanAt = 0;
+
+function maybeRunUpcomingReminders(db: any) {
+  const now = Date.now();
+  if (now - lastUpcomingScanAt < UPCOMING_SCAN_INTERVAL_MS) return;
+  lastUpcomingScanAt = now;
+  processAllUpcomingReminders(db).catch((e: any) =>
+    console.warn("[/api/notifications] upcoming reminder scan:", e?.message)
+  );
+}
 
 function genId(prefix = "notif") {
   return `${prefix}_${Date.now()}_${crypto.randomBytes(3).toString("hex")}`;
@@ -149,8 +162,9 @@ export async function GET(request: Request) {
       );
     }
 
-    // Passive evaluation of upcoming 5-minute demo reminders
+    // Passive evaluation of upcoming 5-minute demo reminders + throttled before-date scan
     processUpcomingDemoReminders(db).catch((e: any) => console.warn("[/api/notifications] demo reminder scan:", e?.message));
+    maybeRunUpcomingReminders(db);
 
     const limit = Math.min(parseInt(searchParams.get("limit") || "50", 10), 100);
 

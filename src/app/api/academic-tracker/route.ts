@@ -315,13 +315,28 @@ export async function POST(request: Request) {
       }
 
       const rowsToWrite = Array.from(markRows.values());
-      for (const row of rowsToWrite) {
-        const existing = await db.get(
-          "SELECT quiz_marks, assessment_marks, assignment_marks FROM student_academic_tracker WHERE LOWER(TRIM(student_email)) = LOWER(TRIM(?)) AND LOWER(TRIM(class_group)) = LOWER(TRIM(?)) AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) AND week_number = ?",
-          [row[1], row[3], row[4], row[5]]
-        );
-        if (existing && [7, 8, 9].some((index) => existing[["quiz_marks", "assessment_marks", "assignment_marks"][index - 7]] != null && row[index] != null && Number(existing[["quiz_marks", "assessment_marks", "assignment_marks"][index - 7]]) !== Number(row[index]))) {
-          return NextResponse.json({ success: false, message: "Saved academic marks are locked and cannot be replaced by bulk upload." }, { status: 409 });
+      if (rowsToWrite.length > 0) {
+        const uniqueEmails = Array.from(new Set(rowsToWrite.map((r) => String(r[1] || "").trim().toLowerCase()).filter(Boolean)));
+        const existingMap = new Map<string, any>();
+        for (const emailChunk of chunkList(uniqueEmails, 200)) {
+          const ph = emailChunk.map(() => "?").join(", ");
+          const existingRows = await db.all(
+            `SELECT LOWER(TRIM(student_email)) AS email_key, LOWER(TRIM(class_group)) AS class_key, LOWER(TRIM(subject)) AS subject_key, week_number, quiz_marks, assessment_marks, assignment_marks
+             FROM student_academic_tracker
+             WHERE LOWER(TRIM(student_email)) IN (${ph})`,
+            ...emailChunk
+          );
+          for (const ex of existingRows) {
+            const k = `${ex.email_key}||${ex.class_key}||${ex.subject_key}||${ex.week_number}`;
+            existingMap.set(k, ex);
+          }
+        }
+        for (const row of rowsToWrite) {
+          const k = `${String(row[1] || "").trim().toLowerCase()}||${String(row[3] || "").trim().toLowerCase()}||${String(row[4] || "").trim().toLowerCase()}||${row[5]}`;
+          const existing = existingMap.get(k);
+          if (existing && [7, 8, 9].some((index) => existing[["quiz_marks", "assessment_marks", "assignment_marks"][index - 7]] != null && row[index] != null && Number(existing[["quiz_marks", "assessment_marks", "assignment_marks"][index - 7]]) !== Number(row[index]))) {
+            return NextResponse.json({ success: false, message: "Saved academic marks are locked and cannot be replaced by bulk upload." }, { status: 409 });
+          }
         }
       }
       await db.transaction(async (tx) => {

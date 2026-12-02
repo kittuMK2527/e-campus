@@ -15,6 +15,8 @@ import {
   renderSmeDailyReportEmail,
   renderSmeWeeklyDigestEmail,
   renderMonthlySkillReportEmail,
+  renderDemoComplianceEmail,
+  renderUpcomingReminderEmail,
 } from "@/lib/mail";
 import { requireRole, apiAuthErrorResponse } from "@/lib/api-auth";
 
@@ -38,6 +40,8 @@ const ALLOWED_TEMPLATES: Record<string, (data: any) => string> = {
   sme_daily_report: renderSmeDailyReportEmail,
   sme_weekly_digest: renderSmeWeeklyDigestEmail,
   monthly_skill_report: renderMonthlySkillReportEmail,
+  demo_compliance: renderDemoComplianceEmail,
+  upcoming_reminder: renderUpcomingReminderEmail,
   custom: (data) =>
     renderEmailShell({
       title: data.title || "Operational Notice",
@@ -70,7 +74,7 @@ async function unknownRecipients(db: any, emails: string[]): Promise<string[]> {
   const placeholders = clean.map(() => "?").join(",");
   const arms = KNOWN_USER_TABLES.map((table) =>
     table === "users"
-      ? `SELECT LOWER(email) AS email FROM users WHERE status = 'Active' AND LOWER(email) IN (${placeholders})`
+      ? `SELECT LOWER(email) AS email FROM users WHERE LOWER(status) = 'active' AND LOWER(email) IN (${placeholders})`
       : `SELECT LOWER(email) AS email FROM ${table} WHERE LOWER(email) IN (${placeholders})`
   );
   // One IN-list per UNION arm: the params have to repeat once per table, not once per

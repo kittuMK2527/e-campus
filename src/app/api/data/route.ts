@@ -547,40 +547,24 @@ export async function GET(request: Request) {
     processMissedDemoSessions(db).catch((e: any) => console.warn("[/api/data] missed demo scan:", e?.message));
     processUpcomingDemoReminders(db).catch((e: any) => console.warn("[/api/data] upcoming demo reminders scan:", e?.message));
 
-    // Query demo reallocation requests (for formal reschedule & reallocation tracking)
-    let demoReallocations: any[] = [];
-    if (needsDemo || isMentor || isSME || isCM) {
-      if (isMentor && userId) {
-        demoReallocations = await db.all(
-          "SELECT * FROM demo_reallocation_requests WHERE mentor_id = ? ORDER BY created_at DESC LIMIT 100",
-          [userId]
-        ).catch(() => []);
-      } else if (isSME && userId) {
-        demoReallocations = await db.all(
-          "SELECT * FROM demo_reallocation_requests WHERE sme_id = ? ORDER BY created_at DESC LIMIT 100",
-          [userId]
-        ).catch(() => []);
-      } else {
-        demoReallocations = await db.all(
-          "SELECT * FROM demo_reallocation_requests ORDER BY created_at DESC LIMIT 200"
-        ).catch(() => []);
-      }
-    }
+    // Query demo reallocation requests and SME leaves in parallel
+    const demoReallocPromise: Promise<any[]> = (needsDemo || isMentor || isSME || isCM)
+      ? (isMentor && userId
+          ? db.all("SELECT * FROM demo_reallocation_requests WHERE mentor_id = ? ORDER BY created_at DESC LIMIT 100", [userId])
+          : isSME && userId
+            ? db.all("SELECT * FROM demo_reallocation_requests WHERE sme_id = ? ORDER BY created_at DESC LIMIT 100", [userId])
+            : db.all("SELECT * FROM demo_reallocation_requests ORDER BY created_at DESC LIMIT 200")
+        ).catch(() => [])
+      : Promise.resolve([]);
 
-    let smeLeaves: any[] = [];
-    if (needsDemo || isSME) {
-      await ensureMigration("sme_leaves_table").catch(() => {});
-      if (isSME && userId) {
-        smeLeaves = await db.all(
-          "SELECT * FROM sme_leaves WHERE sme_id = ? ORDER BY start_date DESC, created_at DESC LIMIT 100",
-          [userId]
-        ).catch(() => []);
-      } else {
-        smeLeaves = await db.all(
-          "SELECT * FROM sme_leaves WHERE status = 'approved' ORDER BY start_date DESC, created_at DESC LIMIT 200"
-        ).catch(() => []);
-      }
-    }
+    const smeLeavesPromise: Promise<any[]> = (needsDemo || isSME)
+      ? (isSME && userId
+          ? db.all("SELECT * FROM sme_leaves WHERE sme_id = ? ORDER BY start_date DESC, created_at DESC LIMIT 100", [userId])
+          : db.all("SELECT * FROM sme_leaves WHERE status = 'approved' ORDER BY start_date DESC, created_at DESC LIMIT 200")
+        ).catch(() => [])
+      : Promise.resolve([]);
+
+    const [demoReallocations, smeLeaves] = await Promise.all([demoReallocPromise, smeLeavesPromise]);
 
     const systemSettings: { mailing_enabled: boolean; attendance_lock_enabled: boolean;[key: string]: any } = {
       mailing_enabled: true,
