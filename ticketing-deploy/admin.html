@@ -7370,6 +7370,15 @@
         getAllKamEmails().forEach(e => set.add(e));
         return [...set];
       }
+      function getSubjectSmeEmail(department, courseName) {
+        const text = `${department || ''} ${courseName || ''}`.toLowerCase();
+        if (/\btamil\b/.test(text)) return 'sme.tamil@faceprep.in';
+        if (/\b(english|communication|verbal|soft\s*skills?)\b/.test(text)) return 'sme.english@faceprep.in';
+        if (/\b(b\.?\s*com|commerce|tally|accounting|finance|financial|banking|sebi|audit|tax)\b/.test(text)) return 'sme.commerce@faceprep.in';
+        if (/\b(bba|management|marketing|hr|human\s*resource|business|entrepreneur)\b/.test(text)) return 'sme.management@faceprep.in';
+        if (/\b(cs|bca|b\.?\s*sc|computer\s*science|it|ai|ml|ds|data\s*science|python|java|sql|react|web|coding|c\+\+|html|css|database)\b/.test(text)) return 'sme.computerscience@faceprep.in';
+        return null;
+      }
 
       const _origFunctionsInvoke = sb.functions.invoke.bind(sb.functions);
       sb.functions.invoke = async function (functionName, options) {
@@ -7511,6 +7520,8 @@
             const toEmails = recipientEmail ? [recipientEmail] : [BREVO_CONFIG.escalationEmail || 'thanush@faceprep.in'];
             const fullCc = buildFullCc();
             fullCc.push('thanush@faceprep.in');
+            const subjectSme = getSubjectSmeEmail(department, courseName);
+            if (subjectSme) fullCc.push(subjectSme);
             const ccEmails = [...new Set(fullCc)].filter(e => !toEmails.map(t => t.toLowerCase()).includes(e.toLowerCase()));
 
             const htmlContent = `
