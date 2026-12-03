@@ -8,7 +8,7 @@ import { requireAuth } from "@/lib/authGuard";
 
 export async function POST(request: Request) {
   try {
-    await ensureMigration("student_mentor_feedback_table");
+    await ensureMigration("ecampus_student_mentor_feedback_table");
     const db = await getDb();
 
     let rawData: any = null;
@@ -53,7 +53,7 @@ export async function POST(request: Request) {
     const [existingRows, studentRecordRows] = await db.multiQuery(
       [
         {
-          sql: "SELECT id, register_number, submitted_at FROM student_mentor_feedback WHERE LOWER(TRIM(register_number)) = LOWER(TRIM(?)) LIMIT 1",
+          sql: "SELECT id, register_number, submitted_at FROM ecampus_student_mentor_feedback WHERE LOWER(TRIM(register_number)) = LOWER(TRIM(?)) LIMIT 1",
           params: [regNo],
         },
         {
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
     const nowIso = new Date().toISOString();
 
     await db.run(
-      `INSERT INTO student_mentor_feedback (
+      `INSERT INTO ecampus_student_mentor_feedback (
         id,
         register_number,
         student_name,
@@ -191,7 +191,7 @@ export async function POST(request: Request) {
 
 export async function GET(request: Request) {
   try {
-    await ensureMigration("student_mentor_feedback_table");
+    await ensureMigration("ecampus_student_mentor_feedback_table");
     const db = await getDb();
     const { searchParams } = new URL(request.url);
 
@@ -211,7 +211,7 @@ export async function GET(request: Request) {
         }
       }
       const feedback = await db.get(
-        "SELECT * FROM student_mentor_feedback WHERE LOWER(TRIM(register_number)) = LOWER(TRIM(?)) LIMIT 1",
+        "SELECT * FROM ecampus_student_mentor_feedback WHERE LOWER(TRIM(register_number)) = LOWER(TRIM(?)) LIMIT 1",
         [regNo.trim()]
       );
       return NextResponse.json({
@@ -227,7 +227,7 @@ export async function GET(request: Request) {
     if (errorResponse) return errorResponse;
 
     // Build query for feedback submissions
-    let feedbackQuery = "SELECT * FROM student_mentor_feedback WHERE 1=1";
+    let feedbackQuery = "SELECT * FROM ecampus_student_mentor_feedback WHERE 1=1";
     const feedbackParams: any[] = [];
 
     if (collegeId) {

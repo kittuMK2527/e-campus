@@ -288,7 +288,7 @@ async function fetchSupabaseMonthlyWorkflow(collegeId: string, month: number, ye
   try {
     const [raRes, csRes, tkRes, dlRes] = await Promise.all([
       fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/report_approvals?college=ilike.*${encCname}*&report_month=eq.${ym}&limit=1`, { headers }).catch(() => null),
-      fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/classroom_snaps?college=ilike.*${encCname}*&observation_date=gte.${ym}-01&observation_date=lte.${ym}-31&select=id,overall_rating,satisfaction_status`, { headers }).catch(() => null),
+      fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/ecampus_classroom_snaps?college=ilike.*${encCname}*&observation_date=gte.${ym}-01&observation_date=lte.${ym}-31&select=id,overall_rating,satisfaction_status`, { headers }).catch(() => null),
       fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/tickets?college=ilike.*${encCname}*&created_at=gte.${ym}-01T00:00:00Z&created_at=lte.${ym}-31T23:59:59Z&select=id,status`, { headers }).catch(() => null),
       fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/daily_logs?college=ilike.*${encCname}*&log_date=gte.${ym}-01&log_date=lte.${ym}-31&order=log_date.desc,created_at.desc&select=id,log_date,manager_name,category,call_type,activity,progress_notes,reviewed,reviewed_by,reviewed_at`, { headers }).catch(() => null)
     ]);

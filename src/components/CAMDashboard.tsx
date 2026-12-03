@@ -126,8 +126,8 @@ import {
   ThumbsUp, ThumbsDown, Handshake, Smile
 } from "lucide-react";
 import { CourseInfoButton } from "./CourseInfoModal";
-import { CourseModal } from "./CourseModal";
-import SemesterDateSettings from "./admin/SemesterDateSettings";
+const CourseModal = dynamic(() => import("./CourseModal").then(m => m.CourseModal), { ssr: false });
+const SemesterDateSettings = dynamic(() => import("./admin/SemesterDateSettings"), { ssr: false });
 
 
 

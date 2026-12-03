@@ -323,7 +323,7 @@ export async function GET(request: Request) {
       // interviews. That fallback bypassed the interview scope for KAMs and CMs.
       evaluations = [];
     } else {
-      evaluations = await db.all("SELECT * FROM interview_evaluations ORDER BY created_at DESC");
+      evaluations = await db.all("SELECT * FROM interview_evaluations ORDER BY created_at DESC LIMIT 500");
     }
 
     return NextResponse.json(
@@ -407,23 +407,31 @@ export async function POST(request: Request) {
 
     const resolvedCollegeId = college_id || origin_college_id || "";
 
-    // Rule 3: Exam Day Validation - Interviews cannot be scheduled on exam days
-    const examConfig = await db.get(
-      `SELECT day_type, notes FROM campus_daily_configs 
-       WHERE dateStr = ? 
-       AND (day_type = 'exam_day' OR day_type = 'exam' OR LOWER(notes) LIKE '%exam%')
-       AND (college_id = ? OR ? = '' OR college_id IS NULL)
-       LIMIT 1`,
-      [requestedDateStr, resolvedCollegeId, resolvedCollegeId]
-    );
-
-    const examSchedule = await db.get(
-      `SELECT exam_type, department, subject_name FROM exam_schedules 
-       WHERE exam_date = ? 
-       AND (college_id = ? OR ? = '' OR college_id IS NULL)
-       LIMIT 1`,
-      [requestedDateStr, resolvedCollegeId, resolvedCollegeId]
-    );
+    // Rule 3 & 4: Exam Day & Holiday Validations in parallel (1 round-trip instead of 3)
+    const [examConfig, examSchedule, holidayConfig] = await Promise.all([
+      db.get(
+        `SELECT day_type, notes FROM campus_daily_configs 
+         WHERE dateStr = ? 
+         AND (day_type = 'exam_day' OR day_type = 'exam' OR LOWER(notes) LIKE '%exam%')
+         AND (college_id = ? OR ? = '' OR college_id IS NULL)
+         LIMIT 1`,
+        [requestedDateStr, resolvedCollegeId, resolvedCollegeId]
+      ),
+      db.get(
+        `SELECT exam_type, department, subject_name FROM exam_schedules 
+         WHERE exam_date = ? 
+         AND (college_id = ? OR ? = '' OR college_id IS NULL)
+         LIMIT 1`,
+        [requestedDateStr, resolvedCollegeId, resolvedCollegeId]
+      ),
+      db.get(
+        `SELECT day_type, notes FROM campus_daily_configs 
+         WHERE dateStr = ? AND day_type = 'holiday'
+         AND (college_id = ? OR ? = '' OR college_id IS NULL)
+         LIMIT 1`,
+        [requestedDateStr, resolvedCollegeId, resolvedCollegeId]
+      ),
+    ]);
 
     if (examConfig || examSchedule) {
       const examName = examSchedule?.exam_type || "Examination";
@@ -437,15 +445,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    // Rule 4: Holiday Validation - Interviews cannot be scheduled on holidays
-    const holidayConfig = await db.get(
-      `SELECT day_type, notes FROM campus_daily_configs 
-       WHERE dateStr = ? AND day_type = 'holiday'
-       AND (college_id = ? OR ? = '' OR college_id IS NULL)
-       LIMIT 1`,
-      [requestedDateStr, resolvedCollegeId, resolvedCollegeId]
-    );
 
     if (holidayConfig) {
       return NextResponse.json(

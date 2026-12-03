@@ -1280,7 +1280,7 @@ CREATE TABLE IF NOT EXISTS student_achievements (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS student_mentor_feedback (
+CREATE TABLE IF NOT EXISTS ecampus_student_mentor_feedback (
     id TEXT PRIMARY KEY,
     register_number TEXT NOT NULL,
     student_name TEXT,
@@ -1467,7 +1467,7 @@ CREATE INDEX IF NOT EXISTS idx_sa_datestr ON student_attendance(datestr DESC);
 CREATE INDEX IF NOT EXISTS idx_sa_student_datestr ON student_attendance(studentid, datestr DESC);
 
 -- Classroom observation snaps table (Supabase REST /api/audit/observations)
-CREATE TABLE IF NOT EXISTS public.classroom_snaps (
+CREATE TABLE IF NOT EXISTS public.ecampus_classroom_snaps (
     id TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     college TEXT NOT NULL,

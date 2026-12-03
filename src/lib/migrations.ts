@@ -630,10 +630,10 @@ const migrations: Migration[] = [
     }
   },
   {
-    name: "student_mentor_feedback_table",
+    name: "ecampus_student_mentor_feedback_table",
     run: async (db) => {
       await db.exec(`
-        CREATE TABLE IF NOT EXISTS student_mentor_feedback (
+        CREATE TABLE IF NOT EXISTS ecampus_student_mentor_feedback (
           id TEXT PRIMARY KEY,
           register_number TEXT NOT NULL,
           student_name TEXT,
@@ -663,10 +663,10 @@ const migrations: Migration[] = [
           created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
       `).catch(() => {});
-      await db.exec("CREATE INDEX IF NOT EXISTS idx_mentor_fb_reg ON student_mentor_feedback(register_number)").catch(() => {});
-      await db.exec("CREATE INDEX IF NOT EXISTS idx_mentor_fb_clg ON student_mentor_feedback(college_name)").catch(() => {});
-      await db.exec("CREATE INDEX IF NOT EXISTS idx_mentor_fb_dept ON student_mentor_feedback(department)").catch(() => {});
-      await db.exec("CREATE INDEX IF NOT EXISTS idx_mentor_fb_submitted ON student_mentor_feedback(submitted_at DESC)").catch(() => {});
+      await db.exec("CREATE INDEX IF NOT EXISTS idx_ecampus_mentor_fb_reg ON ecampus_student_mentor_feedback(register_number)").catch(() => {});
+      await db.exec("CREATE INDEX IF NOT EXISTS idx_ecampus_mentor_fb_clg ON ecampus_student_mentor_feedback(college_name)").catch(() => {});
+      await db.exec("CREATE INDEX IF NOT EXISTS idx_ecampus_mentor_fb_dept ON ecampus_student_mentor_feedback(department)").catch(() => {});
+      await db.exec("CREATE INDEX IF NOT EXISTS idx_ecampus_mentor_fb_submitted ON ecampus_student_mentor_feedback(submitted_at DESC)").catch(() => {});
     }
   },
   {

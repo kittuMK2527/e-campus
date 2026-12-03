@@ -101,7 +101,7 @@ export const DEPENDENCY_ORDER = [
   "exam_schedules",
   "student_exam_marks",
   "feedback_reports",
-  "student_mentor_feedback",
+  "ecampus_student_mentor_feedback",
   "faceprep_feedback",
   "campus_drafts",
   "campus_audits",

@@ -706,35 +706,42 @@ export async function POST(request: Request) {
       }
 
       const isRegularOwnSession = ownsSlot && (type || "Regular") === "Regular";
-      if (isRegularOwnSession) {
-        const verifiedPlans = await db.all(
-          "SELECT subject, class_group, start_date, end_date, session_plan FROM mentor_weekly_plans WHERE mentor_id = ? AND college_id = ? AND status = 'Verified'",
-          actor.reference_id || actor.id, slot.college_id
+      const isPastDate = dateStr < getInstitutionDateStr();
+
+      const [verifiedPlans, lockRow, lateApproval] = await Promise.all([
+        isRegularOwnSession
+          ? db.all(
+              "SELECT subject, class_group, start_date, end_date, session_plan FROM mentor_weekly_plans WHERE mentor_id = ? AND college_id = ? AND status = 'Verified'",
+              actor.reference_id || actor.id, slot.college_id
+            )
+          : Promise.resolve(null),
+        isPastDate
+          ? db.get("SELECT value FROM system_settings WHERE key = 'attendance_lock_enabled'")
+          : Promise.resolve(null),
+        isPastDate
+          ? db.get(
+              `SELECT id FROM handover_requests WHERE slotId = ? AND dateStr = ? AND status = 'approved' AND requestorId IN (${ph}) LIMIT 1`,
+              [slotId, dateStr, ...actorIdList]
+            )
+          : Promise.resolve(null),
+      ]);
+
+      if (isRegularOwnSession && verifiedPlans && !hasMatchingVerifiedPlan(verifiedPlans, slot, dateStr)) {
+        return NextResponse.json(
+          { success: false, message: "A matching SME-verified weekly plan is required before marking attendance for this regular class." },
+          { status: 422 }
         );
-        if (!hasMatchingVerifiedPlan(verifiedPlans, slot, dateStr)) {
-          return NextResponse.json(
-            { success: false, message: "A matching SME-verified weekly plan is required before marking attendance for this regular class." },
-            { status: 422 }
-          );
-        }
       }
 
       // Past-date lock (server side). Same-day period windows stay enforced in the UI;
       // the server blocks earlier dates unless the CM approved a late-attendance request.
-      if (dateStr < getInstitutionDateStr()) {
-        const lockRow = await db.get("SELECT value FROM system_settings WHERE key = 'attendance_lock_enabled'");
+      if (isPastDate) {
         const lockEnabled = !lockRow || lockRow.value === "true" || lockRow.value === "1";
-        if (lockEnabled) {
-          const lateApproval = await db.get(
-            `SELECT id FROM handover_requests WHERE slotId = ? AND dateStr = ? AND status = 'approved' AND requestorId IN (${ph}) LIMIT 1`,
-            [slotId, dateStr, ...actorIdList]
+        if (lockEnabled && !lateApproval && !cover) {
+          return NextResponse.json(
+            { success: false, message: "Attendance for past dates is locked. Please request CM approval for late attendance." },
+            { status: 403 }
           );
-          if (!lateApproval && !cover) {
-            return NextResponse.json(
-              { success: false, message: "Attendance for past dates is locked. Please request CM approval for late attendance." },
-              { status: 403 }
-            );
-          }
         }
       }
     } else if (!isRealAdmin) {
