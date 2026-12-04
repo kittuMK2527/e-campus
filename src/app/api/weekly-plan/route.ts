@@ -289,6 +289,19 @@ export async function POST(request: Request) {
       );
     }
 
+    if (auth.user.role === "mentor") {
+      if (mentorId !== auth.user.reference_id && mentorId !== auth.user.id) {
+        return NextResponse.json({ success: false, message: "Forbidden: Mentors can only submit their own weekly plans." }, { status: 403 });
+      }
+      if (id) {
+        const existingPlan = await db.get("SELECT mentor_id FROM mentor_weekly_plans WHERE id = ?", id);
+        if (existingPlan && existingPlan.mentor_id !== auth.user.reference_id && existingPlan.mentor_id !== auth.user.id) {
+          return NextResponse.json({ success: false, message: "Forbidden: You cannot overwrite another mentor's weekly plan." }, { status: 403 });
+        }
+      }
+    }
+    const effectiveStatus = auth.user.role === "mentor" ? "Submitted" : status;
+
     const planId = id || generateId("WP");
     const nowStr = new Date().toISOString();
     const effectiveRemarks = smeRemarks || camFeedback || "";
@@ -344,7 +357,7 @@ export async function POST(request: Request) {
         collegeId, mentorId, mentorName || "", department || "",
         subject, classGroup, parseInt(String(weekNumber), 10), startDate, endDate, unit || "",
         topicsPlanned || "", typeof sessionPlan === "string" ? sessionPlan : JSON.stringify(sessionPlan || []),
-        learningObjectives || "", teachingMode, materialUrl, status, effectiveRemarks, effectiveRemarks, nowStr, planId
+        learningObjectives || "", teachingMode, materialUrl, effectiveStatus, effectiveRemarks, effectiveRemarks, nowStr, planId
       );
     } else {
       await db.run(
@@ -357,7 +370,7 @@ export async function POST(request: Request) {
         planId, collegeId, mentorId, mentorName || "", department || "",
         subject, classGroup, parseInt(String(weekNumber), 10), startDate, endDate, unit || "",
         topicsPlanned || "", typeof sessionPlan === "string" ? sessionPlan : JSON.stringify(sessionPlan || []),
-        learningObjectives || "", teachingMode, materialUrl, status, effectiveRemarks, effectiveRemarks, nowStr
+        learningObjectives || "", teachingMode, materialUrl, effectiveStatus, effectiveRemarks, effectiveRemarks, nowStr
       );
     }
 
@@ -476,6 +489,16 @@ export async function DELETE(request: Request) {
         { success: false, message: "Missing plan id" },
         { status: 400 }
       );
+    }
+
+    const existingPlan = await db.get("SELECT mentor_id, college_id FROM mentor_weekly_plans WHERE id = ?", id);
+    if (existingPlan) {
+      if (auth.user.role === "mentor" && existingPlan.mentor_id !== auth.user.reference_id && existingPlan.mentor_id !== auth.user.id) {
+        return NextResponse.json({ success: false, message: "Forbidden: You can only delete your own weekly plans." }, { status: 403 });
+      }
+      if (auth.user.role === "cm" && auth.user.college_id && existingPlan.college_id !== auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope." }, { status: 403 });
+      }
     }
 
     await db.run("DELETE FROM mentor_weekly_plans WHERE id = ?", id);

@@ -132,9 +132,10 @@ export async function PUT(request: Request) {
       // Clean old credentials associated with this email (excluding the current CAM ID)
       await tx.run("DELETE FROM users WHERE LOWER(email) = ? AND reference_id != ?", [cleanEmail, id]);
 
-      // Check existing user to preserve password_hash
-      const existingUser = await tx.get("SELECT password_hash FROM users WHERE role = 'cam' AND reference_id = ?", id);
+      // Check existing user to preserve password_hash and role ('cm' vs 'cam')
+      const existingUser = await tx.get("SELECT password_hash, role FROM users WHERE role IN ('cam', 'cm') AND reference_id = ?", id);
       const passHashToKeep = existingUser?.password_hash || hashPassword(DEFAULT_PASSWORD);
+      const roleToKeep = existingUser?.role || "cm";
       const mustChange = existingUser?.password_hash ? 0 : 1;
 
       const now = new Date().toISOString();
@@ -149,7 +150,7 @@ export async function PUT(request: Request) {
            status = EXCLUDED.status,
            must_change_password = EXCLUDED.must_change_password,
            updated_at = EXCLUDED.updated_at`,
-        [id, cleanEmail, passHashToKeep, "cam", id, "Active", mustChange, now, now]
+        [id, cleanEmail, passHashToKeep, roleToKeep, id, "Active", mustChange, now, now]
       );
     });
 
@@ -173,7 +174,7 @@ export async function DELETE(request: Request) {
     // Delete from both users and campus_managers — together, or the second half
     // stranding an orphan login that still authenticates against a deleted manager.
     await db.transaction(async (tx) => {
-      await tx.run("DELETE FROM users WHERE role = 'cam' AND reference_id = ?", id);
+      await tx.run("DELETE FROM users WHERE role IN ('cam', 'cm') AND reference_id = ?", id);
       await tx.run("DELETE FROM campus_managers WHERE id = ?", id);
     });
     

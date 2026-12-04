@@ -107,6 +107,10 @@ export async function PUT(request: Request) {
     // identity fields (department, class group, section, college, register number,
     // semester, shift, hire/efset scores, and government IDs Aadhaar/PAN) can ONLY
     // be modified by CAM or Admin, never by the student during self-edit.
+    if ((auth?.user?.role === "cm" || auth?.user?.role === "mentor") && auth?.user?.college_id && currentStudent.college_id && currentStudent.college_id !== auth.user.college_id) {
+      return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope." }, { status: 403 });
+    }
+    const effectiveEmail = isStudentEdit ? (currentStudent.email || "") : (email ? email.trim() : "");
     const effectiveDepartment = isStudentEdit ? currentStudent.department : (department ? department.trim() : "");
     const effectiveClassGroup = isStudentEdit ? currentStudent.classGroup : (classGroup ? classGroup.trim() : (currentStudent.classGroup || ""));
     const effectiveSection = isStudentEdit ? currentStudent.section : (section ? section.trim() : null);
@@ -160,7 +164,7 @@ export async function PUT(request: Request) {
         updated_at = ?
       WHERE id = ?`,
       name.trim(),
-      email ? email.trim() : "",
+      effectiveEmail,
       effectiveDepartment,
       effectiveClassGroup,
       effectiveSection,
@@ -387,8 +391,8 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm"] });
+    if (errorResponse || !auth) return errorResponse!;
     const db = await getDb();
     const { searchParams } = new URL(request.url);
     let ids: string[] = [];
@@ -411,6 +415,17 @@ export async function DELETE(request: Request) {
 
     if (!ids || ids.length === 0) {
       return NextResponse.json({ success: false, message: "No student ID(s) provided for deletion." }, { status: 400 });
+    }
+    if (auth.user.role === "cm") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403 });
+      }
+      const ph = ids.map(() => "?").join(",");
+      const scoped = await db.all(`SELECT id FROM students WHERE id IN (${ph}) AND college_id = ?`, ...ids, auth.user.college_id);
+      ids = scoped.map((r: any) => r.id);
+      if (ids.length === 0) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope." }, { status: 403 });
+      }
     }
 
     const cleanIds = Array.from(new Set(ids.map(id => String(id).trim()).filter(Boolean)));

@@ -189,7 +189,12 @@ export async function GET(request: Request) {
 
     // CMs and mentors read their own campus only; the scope they were given at login
     // overrides anything typed into the query string.
-    if (auth.user.role === "cm" || auth.user.role === "mentor") collegeId = auth.user.college_id || "";
+    if (auth.user.role === "cm" || auth.user.role === "mentor") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403, headers: noCacheHeaders });
+      }
+      collegeId = auth.user.college_id;
+    }
 
     const where: string[] = [];
     const params: any[] = [];

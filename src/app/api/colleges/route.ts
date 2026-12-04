@@ -138,7 +138,7 @@ export async function PUT(request: Request) {
     if (!id || !name || !kam_id) {
       return NextResponse.json({ success: false, message: "Missing required fields" }, { status: 400 });
     }
-    if (auth.user.role === "cm" && auth.user.college_id && auth.user.college_id !== id) {
+    if (auth.user.role === "cm" && (!auth.user.college_id || auth.user.college_id !== id)) {
       return NextResponse.json({ success: false, message: "Forbidden: You can only update your own campus." }, { status: 403 });
     }
     await db.run(

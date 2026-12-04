@@ -6,6 +6,7 @@ import { requireAuth } from "@/lib/authGuard";
 import { hashPassword } from "@/lib/auth";
 import { DEFAULT_PASSWORD } from "@/lib/authConfig";
 import { generateId } from "@/lib/id";
+import { cacheDel } from "@/lib/simpleCache";
 
 export async function POST(request: Request) {
   try {
@@ -156,16 +157,22 @@ export async function POST(request: Request) {
         const existingUser = userByEmail.get(cleanEmail) || userById.get(String(targetId)) || userByReference.get(String(targetId));
         let writtenUser: any;
         if (existingUser?.id) {
-          await tx.run(
-            `UPDATE users SET email = ?, role = 'mentor', reference_id = ?, status = 'Active', updated_at = ? WHERE id = ?`,
-            cleanEmail, targetId, now, existingUser.id
-          );
-          writtenUser = {
-            id: existingUser.id,
-            email: cleanEmail,
-            reference_id: targetId,
-            password_hash: existingUser.password_hash || null
-          };
+          const existingRole = String(existingUser.role || "").toLowerCase();
+          if (existingRole && existingRole !== "mentor") {
+            errors.push(`Skipped login update for ${cleanEmail}: email already belongs to a '${existingUser.role}' account.`);
+            writtenUser = existingUser;
+          } else {
+            await tx.run(
+              `UPDATE users SET email = ?, role = 'mentor', reference_id = ?, status = 'Active', updated_at = ? WHERE id = ?`,
+              cleanEmail, targetId, now, existingUser.id
+            );
+            writtenUser = {
+              id: existingUser.id,
+              email: cleanEmail,
+              reference_id: targetId,
+              password_hash: existingUser.password_hash || null
+            };
+          }
         } else {
           await tx.run(
             `INSERT INTO users (id, email, password_hash, role, reference_id, status, must_change_password, created_at, updated_at)
@@ -198,6 +205,7 @@ export async function POST(request: Request) {
     });
 
     await syncMentorSubjectGroups(db);
+    cacheDel("mentors:");
 
     return NextResponse.json({
       success: true,
