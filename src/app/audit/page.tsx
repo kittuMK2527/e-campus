@@ -11,6 +11,8 @@ export default function AuditRedirectPage() {
       const storedRole = localStorage.getItem("fp_current_role") || "cm";
       if (storedRole === "kam") {
         router.replace("/kam/audit");
+      } else if (storedRole === "hr") {
+        router.replace("/hr");
       } else {
         router.replace("/cm/audit");
       }

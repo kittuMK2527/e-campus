@@ -14,8 +14,10 @@ export async function GET(request: Request) {
     const db = await getDb();
 
     const { searchParams } = new URL(request.url);
-    const limit = Math.min(parseInt(searchParams.get("limit") || "100", 10), 500);
-    const offset = parseInt(searchParams.get("offset") || "0", 10);
+    const rawLimit = parseInt(searchParams.get("limit") || "100", 10);
+    const rawOffset = parseInt(searchParams.get("offset") || "0", 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(1, rawLimit), 500) : 100;
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, rawOffset) : 0;
 
     // Two parallel queries: page rows + total count (single round trip via multiQuery)
     const [rows, countRows] = await db.multiQuery([

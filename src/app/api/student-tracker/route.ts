@@ -371,34 +371,25 @@ export async function DELETE(request: Request) {
     }
 
     // Use a transaction for atomicity: delete from both tables together
-    await db.run(
-      `BEGIN TRANSACTION`
-    );
-    await db.run(
-      `DELETE FROM weekly_tasks 
-       WHERE LOWER(TRIM(class_group)) = LOWER(TRIM(?)) 
-         AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) 
-         AND week_number = ?`,
-      [classGroup, subject, wk]
-    );
-    await db.run(
-      `DELETE FROM student_tracker 
-       WHERE LOWER(TRIM(class_group)) = LOWER(TRIM(?)) 
-         AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) 
-         AND week_number = ?`,
-      [classGroup, subject, wk]
-    );
-    await db.run(
-      `COMMIT`
-    );
+    await db.transaction(async (tx: any) => {
+      await tx.run(
+        `DELETE FROM weekly_tasks 
+         WHERE LOWER(TRIM(class_group)) = LOWER(TRIM(?)) 
+           AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) 
+           AND week_number = ?`,
+        [classGroup, subject, wk]
+      );
+      await tx.run(
+        `DELETE FROM student_tracker 
+         WHERE LOWER(TRIM(class_group)) = LOWER(TRIM(?)) 
+           AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) 
+           AND week_number = ?`,
+        [classGroup, subject, wk]
+      );
+    });
 
     return NextResponse.json({ success: true, message: "Task deleted successfully." });
   } catch (error: any) {
-    try {
-      if (db) await db.run(`ROLLBACK`);
-    } catch {
-      // ignore rollback errors
-    }
     console.error("API DELETE student-tracker error:", error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }

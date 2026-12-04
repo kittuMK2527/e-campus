@@ -6,13 +6,20 @@ import { requireAuth } from "@/lib/authGuard";
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm"] });
+    if (errorResponse || !auth) return errorResponse!;
     const db = await getDb();
     const { searchParams } = new URL(request.url);
     const type = searchParams.get("type") || "attendance";
     const format = searchParams.get("format") || "json";
-    const collegeId = searchParams.get("collegeId");
+    let collegeId = searchParams.get("collegeId");
+
+    if (auth.user.role === "cm") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403 });
+      }
+      collegeId = auth.user.college_id;
+    }
 
     let reportData: any[] = [];
     let filename = `ecampus_report_${type}_${Date.now()}`;
@@ -36,10 +43,16 @@ export async function GET(request: Request) {
       let query = `
         SELECT lr.id, lr.studentName, lr.classGroup, lr.type, lr.dateStr, lr.reason, lr.status, lr.approvedBy, lr.timestamp
         FROM leave_requests lr
+        LEFT JOIN students s ON lr.studentId = s.id
         WHERE 1=1
       `;
+      const params: any[] = [];
+      if (collegeId) {
+        query += " AND (s.college_id = ? OR lr.college_id = ?)";
+        params.push(collegeId, collegeId);
+      }
       query += " ORDER BY lr.timestamp DESC LIMIT 500";
-      reportData = await db.all(query);
+      reportData = await db.all(query, params);
       filename = `leave_requests_report`;
     } else if (type === "interviews") {
       let query = `

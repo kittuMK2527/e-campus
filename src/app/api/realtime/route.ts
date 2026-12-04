@@ -54,6 +54,7 @@ export async function GET(request: Request) {
           controller.enqueue(encoder.encode(": keepalive\n\n"));
         } catch (_) {
           clearInterval(intervalId);
+          clearTimeout(timeoutId);
           removeRealtimeClient(clientId);
         }
       }, 20000);

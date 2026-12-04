@@ -126,7 +126,7 @@ export async function GET(request: Request) {
     // Campus roster for the caller: admins are institution-wide, a CM sees only
     // their own college and a KAM only the colleges in their portfolio.
     let allowedCollegeNames: string[] | null = null;
-    if (user.role !== "admin") {
+    if (user.role !== "admin" && user.role !== "hr") {
       const db = await getDb();
       const email = String(user.email || "").toLowerCase();
       if (user.role === "cm") {
@@ -331,8 +331,10 @@ export async function GET(request: Request) {
 
     const totalOffersCount = filteredStudents.reduce((acc, s) => acc + (s.offers?.length || 0), 0);
 
+    const filteredOffers = filteredStudents.flatMap(s => s.offers || []);
+
     // CTC stats
-    const ctcValues = campusOffers
+    const ctcValues = filteredOffers
       .map(o => (typeof o.ctc_lpa === "number" ? o.ctc_lpa : parseFloat(String(o.ctc_lpa || 0))))
       .filter(v => !isNaN(v) && v > 0)
       .sort((a, b) => a - b);
@@ -353,7 +355,7 @@ export async function GET(request: Request) {
 
     // Companies hired
     const companyStatsMap: Record<string, { company: string; offersCount: number; maxCtc: number; roles: Set<string> }> = {};
-    campusOffers.forEach(o => {
+    filteredOffers.forEach(o => {
       const cName = o.company_name || "Confidential Recruiter";
       if (!companyStatsMap[cName]) {
         companyStatsMap[cName] = { company: cName, offersCount: 0, maxCtc: 0, roles: new Set() };
@@ -376,7 +378,7 @@ export async function GET(request: Request) {
     let dreamCount = 0;      // 5 to 8 LPA
     let regularCount = 0;    // < 5 LPA
 
-    campusOffers.forEach(o => {
+    filteredOffers.forEach(o => {
       const c = Number(o.ctc_lpa || 0);
       if (c >= 8) superDreamCount++;
       else if (c >= 5) dreamCount++;

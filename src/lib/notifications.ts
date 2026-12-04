@@ -215,10 +215,9 @@ export async function dispatchSystemNotification(
           ? ["l and d", "l&d", "lnd", "ld", "allocator", "demo allocator"]
           : role === "fee_manager" ? ["fee_manager", "fee manager"] : [role]);
         const placeholders = roleValues.map(() => "LOWER(?)").join(", ");
-        const scopedClause = collegeId && collegeId !== "all" ? " AND (college_id = ? OR college_id IS NULL)" : "";
         const rows = await db.all(
-          `SELECT id, reference_id, email, role FROM users WHERE LOWER(role) IN (${placeholders})${scopedClause}`,
-          [...roleValues, ...(collegeId && collegeId !== "all" ? [collegeId] : [])]
+          `SELECT id, reference_id, email, role FROM users WHERE LOWER(role) IN (${placeholders})`,
+          roleValues
         ).catch(() => []);
         rows.forEach((row: any) => addRecipient(row, normalizeNotifRole(row.role)));
       }

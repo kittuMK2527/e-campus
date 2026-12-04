@@ -362,17 +362,22 @@ export async function POST(request: Request) {
       });
       const updatedCount = rowsToWrite.length;
 
+      const safeClassGroup = String(classGroup || records[0]?.classGroup || "").trim();
+      const safeSubject = String(subject || records[0]?.subject || "").trim();
+
       // Fetch all updated entries for this classGroup and subject/week
-      const updatedTracker = await db.all(
-        "SELECT * FROM student_academic_tracker WHERE LOWER(TRIM(class_group)) = LOWER(TRIM(?)) AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) AND week_number = ?",
-        [classGroup.trim(), subject.trim(), parseInt(weekNumber, 10)]
-      );
+      const updatedTracker = safeClassGroup && safeSubject
+        ? await db.all(
+            "SELECT * FROM student_academic_tracker WHERE LOWER(TRIM(class_group)) = LOWER(TRIM(?)) AND LOWER(TRIM(subject)) = LOWER(TRIM(?)) AND week_number = ?",
+            [safeClassGroup, safeSubject, parseInt(weekNumber, 10)]
+          )
+        : [];
 
       notifyRealtimeEvent({
         domain: "tracker",
         action: "marks_updated",
         targetRoles: ["student", "mentor", "cm", "admin"],
-        payload: { classGroup, subject, weekNumber, updatedCount }
+        payload: { classGroup: safeClassGroup, subject: safeSubject, weekNumber, updatedCount }
       });
 
       try {
@@ -380,14 +385,14 @@ export async function POST(request: Request) {
         if (uploadedEmails.length > 0) {
           await dispatchSystemNotification(db, {
             userIds: uploadedEmails,
-            title: `Academic Marks Updated: ${subject.trim()}`,
-            message: `Your Week ${weekNumber} marks for ${subject.trim()} (${classGroup.trim()}) have been published.`,
+            title: `Academic Marks Updated: ${safeSubject || "Subject"}`,
+            message: `Your Week ${weekNumber} marks for ${safeSubject || "your subject"}${safeClassGroup ? ` (${safeClassGroup})` : ""} have been published.`,
             link: "/student/academic-tracker",
             type: "success",
             domain: "tracker",
             action: "marks_updated",
-            dedupeKey: `academic-marks:${classGroup.trim().toLowerCase()}:${subject.trim().toLowerCase()}:${weekNumber}:${updatedCount}`,
-            payload: { classGroup, subject, weekNumber }
+            dedupeKey: `academic-marks:${safeClassGroup.toLowerCase()}:${safeSubject.toLowerCase()}:${weekNumber}:${updatedCount}`,
+            payload: { classGroup: safeClassGroup, subject: safeSubject, weekNumber }
           });
         }
       } catch (notifErr) {

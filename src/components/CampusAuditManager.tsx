@@ -249,6 +249,13 @@ const PhotoSlot: React.FC<{
   onPick: (file: File | null, preview: string) => void;
 }> = ({ stage, file, preview, onPick }) => {
   const label = stage === "start" ? "Session start" : "Session end";
+  useEffect(() => {
+    return () => {
+      if (preview && preview.startsWith("blob:")) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
   return (
     <div className="space-y-1.5">
       <span className="flex items-center gap-1.5 text-[10px] font-black text-slate-600 uppercase tracking-wider">
@@ -1190,8 +1197,9 @@ export const CampusAuditManager: React.FC<CampusAuditManagerProps> = ({
     return assignedAudits.filter((a) => a.peer_status === "Completed");
   }, [assignedAudits]);
 
-  const handleSignOffPeerReview = async () => {
-    if (!selectedPeerAuditForReview) return;
+  const handleSignOffPeerReview = async (auditArg?: any) => {
+    const targetAudit = auditArg || selectedPeerAuditForReview;
+    if (!targetAudit) return;
     if (role === "kam") {
       toast("Policy Notice: Senior Managers (KAMs) cannot sign off on peer reviews. Peer sign-offs must be conducted by Campus Managers.", "error");
       return;
@@ -1206,14 +1214,14 @@ export const CampusAuditManager: React.FC<CampusAuditManagerProps> = ({
       const data = await apiFetch("/api/audit/campus-audits", {
         method: "PATCH",
         body: {
-          id: selectedPeerAuditForReview.id,
+          id: targetAudit.id,
           signoff_notes: signOffNotes.trim(),
           signed_by: userName,
           user_role: role
         }
       });
       if (data.success) {
-        toast(`Official Peer Review signed off for ${selectedPeerAuditForReview.campus}!`, "success");
+        toast(`Official Peer Review signed off for ${targetAudit.campus}!`, "success");
         setSelectedPeerAuditForReview(null);
         setSignOffNotes("");
         await queryClient.invalidateQueries({ queryKey: ["campus-audits"] });
@@ -1582,7 +1590,7 @@ export const CampusAuditManager: React.FC<CampusAuditManagerProps> = ({
                             loadingText="Signing Off..."
                             onClick={() => {
                               setSelectedPeerAuditForReview(audit);
-                              handleSignOffPeerReview();
+                              handleSignOffPeerReview(audit);
                             }}
                             className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
                           >
@@ -2450,6 +2458,16 @@ export const CampusAuditManager: React.FC<CampusAuditManagerProps> = ({
                       <button
                         type="button"
                         onClick={() => {
+                          const matchedMentor = collegeMentors.find(
+                            (m: any) => String(m.name || "").trim().toLowerCase() === String(a.mentor_name || "").trim().toLowerCase()
+                          );
+                          if (matchedMentor) {
+                            setWizMentorId(matchedMentor.id);
+                            setWizMentorMode("select");
+                          } else {
+                            setWizMentorId("");
+                            setWizMentorMode("custom");
+                          }
                           setWizMentor(a.mentor_name);
                           setWizSubject(a.subject);
                           setWizDeptName(a.dept_name || "");

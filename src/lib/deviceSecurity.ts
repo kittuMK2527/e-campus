@@ -50,8 +50,8 @@ export async function checkAndEnforceDeviceAuthorization(
   // If no client signature provided (e.g. legacy or curl client), generate an IP/UA-anchored pseudo signature
   const effectiveSignature = deviceSignature || `fallback_${deviceType}_${ip}`;
 
-  // 2. Query currently active authorized device for this user and device type
-  const authorizedDevice = await db.get(
+  // 2. Query & register atomically to prevent concurrent logins from double-registering
+  let authorizedDevice = await db.get(
     `SELECT * FROM user_authorized_devices 
      WHERE user_id = ? AND device_type = ? AND is_active = TRUE 
      ORDER BY last_used_at DESC LIMIT 1`,
@@ -61,13 +61,23 @@ export async function checkAndEnforceDeviceAuthorization(
   // Case A: No device registered yet for this slot -> Authorize and register
   if (!authorizedDevice) {
     const newDevId = generateId("dev");
-    await db.run(
-      `INSERT INTO user_authorized_devices (
-        id, user_id, device_type, device_signature, device_name, ip_address, first_seen_at, last_used_at, is_active
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
-      [newDevId, user.id, deviceType, effectiveSignature, deviceName, ip, nowStr, nowStr]
-    );
-    return { allowed: true };
+    const runInsert = async (runner: any) => {
+      const existing = await runner.get(
+        `SELECT * FROM user_authorized_devices WHERE user_id = ? AND device_type = ? AND is_active = TRUE ORDER BY last_used_at DESC LIMIT 1`,
+        [user.id, deviceType]
+      );
+      if (existing) return existing;
+      await runner.run(
+        `INSERT INTO user_authorized_devices (
+          id, user_id, device_type, device_signature, device_name, ip_address, first_seen_at, last_used_at, is_active
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, TRUE)`,
+        [newDevId, user.id, deviceType, effectiveSignature, deviceName, ip, nowStr, nowStr]
+      );
+      return null;
+    };
+    const raced = typeof db.transaction === "function" ? await db.transaction(runInsert) : await runInsert(db);
+    if (!raced) return { allowed: true };
+    authorizedDevice = raced;
   }
 
   // Case B: Same device signature -> Update activity timestamp & allow

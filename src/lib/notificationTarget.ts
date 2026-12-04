@@ -481,7 +481,8 @@ export function resolveNotificationDestination(
     }
 
     // If link belongs already to current user's role prefix, sanitize and preserve
-    if (cleanPath.startsWith(`/${role}/`)) {
+    const roleSlug = role === "L and D" ? "l-and-d" : role === "fee_manager" ? "fee-manager" : role.toLowerCase();
+    if (cleanPath.startsWith(`/${roleSlug}/`)) {
       let sanitized = rawLink
         .replace(/\/mentor\/schedule(\b|\?)/, "/mentor/timetable$1")
         .replace(/\/mentor\/approvals(\b|\?)/, "/mentor/handovers$1")

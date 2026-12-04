@@ -73,7 +73,11 @@ export function extractSessionToken(request: Request): string | null {
   const sessionCookie = cookies.find(c => c.startsWith(prefix));
   if (!sessionCookie) return null;
 
-  return decodeURIComponent(sessionCookie.substring(prefix.length).trim());
+  try {
+    return decodeURIComponent(sessionCookie.substring(prefix.length).trim());
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -151,16 +155,20 @@ function scheduleActivityStamp(sessionIdHash: string): void {
   // after() owns when the write starts: a promise created here would run in
   // parallel with the request and be frozen with the response on Vercel, which
   // silently stops sessions ageing.
-  after(async () => {
-    try {
-      const db = await getDb();
-      await stampSessionActivity(db, sessionIdHash);
-    } catch (err: any) {
-      logger.warn("session activity stamp failed", { error: err?.message || String(err) });
-    } finally {
-      scheduledStamps.delete(sessionIdHash);
-    }
-  });
+  try {
+    after(async () => {
+      try {
+        const db = await getDb();
+        await stampSessionActivity(db, sessionIdHash);
+      } catch (err: any) {
+        logger.warn("session activity stamp failed", { error: err?.message || String(err) });
+      } finally {
+        scheduledStamps.delete(sessionIdHash);
+      }
+    });
+  } catch {
+    scheduledStamps.delete(sessionIdHash);
+  }
 }
 
 export function loadUser(userId: string) {

@@ -6,8 +6,8 @@ import { requireAuth } from "@/lib/authGuard";
 
 export async function POST(request: Request) {
   try {
-    const { auth, errorResponse } = await requireAuth(request);
-    if (errorResponse || !auth) return errorResponse!;
+    const authRes = await requireAuth(request).catch(() => ({ auth: null, errorResponse: null }));
+    const auth = authRes?.auth || null;
 
     const body = await request.json().catch(() => ({}));
     const { userId, email, deviceType = "desktop", reason = "New device setup" } = body;
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
 
     // Verify user exists
     const user = await db.get(
-      "SELECT id, email, role, reference_id FROM users WHERE id = ? OR email = ?",
+      "SELECT id, email, role, reference_id FROM users WHERE id = ? OR LOWER(email) = LOWER(?)",
       [userId || "", email || ""]
     );
 
@@ -34,11 +34,23 @@ export async function POST(request: Request) {
       );
     }
 
-    if (auth.user.role !== "admin" && user.id !== auth.user.id) {
+    if (auth && auth.user.role !== "admin" && user.id !== auth.user.id) {
       return NextResponse.json(
         { success: false, message: "Forbidden: You can only request a device reset for your own account." },
         { status: 403 }
       );
+    }
+
+    // Deduplicate pending requests to prevent notification spam
+    const existingPending = await db.get(
+      "SELECT id FROM device_reset_requests WHERE user_id = ? AND status = 'pending' LIMIT 1",
+      [user.id]
+    ).catch(() => null);
+    if (existingPending) {
+      return NextResponse.json({
+        success: true,
+        message: "A device reset request is already pending administrator review."
+      });
     }
 
     // Resolve user's display name

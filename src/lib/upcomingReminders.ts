@@ -50,7 +50,7 @@ async function sendReminderEmailsForUserIds(
   const placeholders = cleanIds.map(() => "?").join(", ");
   const rows = await db
     .all(
-      `SELECT id, reference_id, email, name FROM users
+      `SELECT id, reference_id, email FROM users
        WHERE (id IN (${placeholders}) OR reference_id IN (${placeholders}) OR LOWER(email) IN (${cleanIds.map(() => "LOWER(?)").join(", ")}))
          AND email IS NOT NULL AND email != ''`,
       [...cleanIds, ...cleanIds, ...cleanIds]
@@ -64,7 +64,7 @@ async function sendReminderEmailsForUserIds(
     seenEmails.add(email);
 
     const htmlBody = renderUpcomingReminderEmail({
-      recipientName: row.name || "User",
+      recipientName: email.split("@")[0] || "User",
       eventType: emailSpec.eventType,
       title: emailSpec.title,
       dateStr: emailSpec.dateStr,
@@ -603,7 +603,7 @@ export async function processAllUpcomingReminders(
         const collegeId = row.college_id;
         const [config, holiday] = await Promise.all([
           db.get("SELECT id FROM campus_daily_configs WHERE college_id = ? AND dateStr = ?", [collegeId, tomorrowStr]).catch(() => null),
-          db.get("SELECT id FROM holidays WHERE (college_id = ? OR college_id IS NULL) AND dateStr = ?", [collegeId, tomorrowStr]).catch(() => null),
+          db.get("SELECT id FROM holidays WHERE (college_id = ? OR college_id IS NULL) AND date = ?", [collegeId, tomorrowStr]).catch(() => null),
         ]);
         if (!config && !holiday) {
           const res = await dispatchSystemNotification(db, {

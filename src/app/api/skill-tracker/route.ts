@@ -539,7 +539,7 @@ export async function PATCH(request: Request) {
       await db.run(
         "UPDATE mentor_weekly_plans SET submission_link = ?, material_url = ?, updated_at = ? WHERE id = ?",
         cleanLink, cleanLink, nowStr, plan.id
-      ).catch(() => {});
+      );
     }
 
     // 2. Upsert clearance record with submission_link
@@ -555,7 +555,7 @@ export async function PATCH(request: Request) {
       await db.run(
         "UPDATE mentor_skill_clearances SET submission_link = ?, status = ?, updated_at = ? WHERE id = ?",
         cleanLink, nextStatus, nowStr, clearance.id
-      ).catch(() => {});
+      );
     } else {
       const newId = generateId("MSC");
       const resolvedType = deriveSubjectType(subject, "Skill");
@@ -566,7 +566,7 @@ export async function PATCH(request: Request) {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'week', 'pending', ?, ?, ?)`,
         newId, collegeId || null, mentorId, mentorName || null, subject, resolvedType,
         wk, cleanLink, nowStr, nowStr
-      ).catch(() => {});
+      );
     }
 
     if (isRevision && cleanLink) {

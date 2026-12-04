@@ -95,6 +95,9 @@ export async function POST(request: Request) {
       if (!userId) {
         return NextResponse.json({ success: false, message: "Target userId is required." }, { status: 400 });
       }
+      if (!["desktop", "mobile", "all"].includes(String(deviceType))) {
+        return NextResponse.json({ success: false, message: "Invalid deviceType. Must be 'desktop', 'mobile', or 'all'." }, { status: 400 });
+      }
 
       const res = await resetUserAuthorizedDevices(db, userId, deviceType, adminUser.id || "admin");
 
@@ -125,15 +128,21 @@ export async function POST(request: Request) {
       if (!reqRecord) {
         return NextResponse.json({ success: false, message: "Reset request not found." }, { status: 404 });
       }
+      if (reqRecord.status !== "pending") {
+        return NextResponse.json({ success: false, message: `Reset request has already been ${reqRecord.status}.` }, { status: 409 });
+      }
+
+      // Mark request approved atomically first so concurrent approvals cannot double-reset
+      const upd = await db.run(
+        "UPDATE device_reset_requests SET status = 'approved', resolved_at = ?, resolved_by = ? WHERE id = ? AND status = 'pending'",
+        [nowStr, adminUser.id || "admin", requestId]
+      );
+      if (upd && upd.changes === 0) {
+        return NextResponse.json({ success: false, message: "Reset request was already processed." }, { status: 409 });
+      }
 
       // Reset the authorized device
       await resetUserAuthorizedDevices(db, reqRecord.user_id, reqRecord.device_type, adminUser.id || "admin");
-
-      // Mark request approved
-      await db.run(
-        "UPDATE device_reset_requests SET status = 'approved', resolved_at = ?, resolved_by = ? WHERE id = ?",
-        [nowStr, adminUser.id || "admin", requestId]
-      );
 
       // Notify user
       try {
@@ -162,9 +171,12 @@ export async function POST(request: Request) {
       if (!reqRecord) {
         return NextResponse.json({ success: false, message: "Reset request not found." }, { status: 404 });
       }
+      if (reqRecord.status !== "pending") {
+        return NextResponse.json({ success: false, message: `Reset request has already been ${reqRecord.status}.` }, { status: 409 });
+      }
 
       await db.run(
-        "UPDATE device_reset_requests SET status = 'rejected', resolved_at = ?, resolved_by = ? WHERE id = ?",
+        "UPDATE device_reset_requests SET status = 'rejected', resolved_at = ?, resolved_by = ? WHERE id = ? AND status = 'pending'",
         [nowStr, adminUser.id || "admin", requestId]
       );
 

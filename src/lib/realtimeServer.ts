@@ -252,7 +252,7 @@ function deliverLocally(fullEvent: RealtimeEvent) {
       // 3. Super Admin global governance & system alerts
       if (!isTargeted && (clientRoleLower === "admin" || clientRoleLower === "superadmin")) {
         if (
-          event.domain === "notifications" ||
+          (event.domain === "notifications" && !targetUserIdsLower && (!targetRolesLower || targetRolesLower.has("admin"))) ||
           event.domain === "feedback" ||
           (event.domain === "requests" && (!targetRolesLower || targetRolesLower.has("admin")))
         ) {

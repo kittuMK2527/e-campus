@@ -215,16 +215,20 @@ export async function DELETE(request: Request) {
     // detach used to fail silently and the following DELETE then died on the
     // foreign key, reporting a mysterious failure with attendance still referencing
     // slots that were about to disappear.
-    const subject = await db.get("SELECT name, department FROM subjects WHERE id = ?", id);
+    const subject = await db.get("SELECT name, department, college_id FROM subjects WHERE id = ?", id);
+    const collegeScopeSql = subject?.college_id ? " AND s.college_id = ?" : "";
     const subjectSlotIds =
-      `SELECT s.id FROM slots s WHERE LOWER(s.course) = LOWER(?) AND (LOWER(s.department) = LOWER(?) OR s.department IS NULL OR s.department = '')`;
+      `SELECT s.id FROM slots s WHERE LOWER(s.course) = LOWER(?) AND (LOWER(s.department) = LOWER(?) OR s.department IS NULL OR s.department = '')${collegeScopeSql}`;
+    const slotArgs = subject?.college_id
+      ? [subject?.name, subject?.department, subject.college_id]
+      : [subject?.name, subject?.department];
 
     await db.transaction(async (tx) => {
       if (subject) {
-        await tx.run(`UPDATE student_attendance SET slotId = NULL WHERE slotId IN (${subjectSlotIds})`, subject.name, subject.department);
-        await tx.run(`DELETE FROM handover_requests WHERE slotId IN (${subjectSlotIds})`, subject.name, subject.department);
-        await tx.run(`DELETE FROM approved_handovers WHERE slotId IN (${subjectSlotIds})`, subject.name, subject.department);
-        await tx.run(`DELETE FROM slots WHERE id IN (${subjectSlotIds})`, subject.name, subject.department);
+        await tx.run(`UPDATE student_attendance SET slotId = NULL WHERE slotId IN (${subjectSlotIds})`, ...slotArgs);
+        await tx.run(`DELETE FROM handover_requests WHERE slotId IN (${subjectSlotIds})`, ...slotArgs);
+        await tx.run(`DELETE FROM approved_handovers WHERE slotId IN (${subjectSlotIds})`, ...slotArgs);
+        await tx.run(`DELETE FROM slots WHERE id IN (${subjectSlotIds})`, ...slotArgs);
       }
       await tx.run(`DELETE FROM subjects WHERE id = ?`, id);
     });

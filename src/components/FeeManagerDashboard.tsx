@@ -1249,6 +1249,9 @@ export const FeeManagerDashboard: React.FC<FeeManagerDashboardProps> = ({
             <Button
               onClick={() => {
                 setShowUploadModal(true);
+                setUploadStep(1);
+                setSheetHeaders([]);
+                setSheetRows([]);
                 setParsedData([]);
                 setUploadError(null);
                 setUploadResult(null);

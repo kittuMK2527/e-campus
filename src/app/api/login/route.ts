@@ -213,8 +213,8 @@ export async function POST(request: Request) {
 
     const { email, password } = body;
 
-    if (!email || !password) {
-      return NextResponse.json({ success: false, message: "Missing email or password" }, { status: 400 });
+    if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
+      return NextResponse.json({ success: false, message: "Missing or invalid email or password" }, { status: 400 });
     }
 
     const lowerEmail = email.toLowerCase().trim();
@@ -354,8 +354,7 @@ export async function POST(request: Request) {
           await db.run(
             `INSERT INTO users (id, email, password_hash, role, reference_id, must_change_password, created_at, updated_at) 
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET
-               email = EXCLUDED.email,
+             ON CONFLICT (email) DO UPDATE SET
                password_hash = EXCLUDED.password_hash,
                role = EXCLUDED.role,
                reference_id = EXCLUDED.reference_id,
@@ -363,7 +362,8 @@ export async function POST(request: Request) {
                updated_at = EXCLUDED.updated_at`,
             [newId, resolvedEmail, newHashed, foundRole, refId, mustChange, new Date().toISOString(), new Date().toISOString()]
           );
-          user = { id: newId, email: resolvedEmail, password_hash: newHashed, role: foundRole, reference_id: refId, must_change_password: mustChange };
+          const provisioned = await db.get("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", [resolvedEmail]).catch(() => null);
+          user = provisioned || { id: newId, email: resolvedEmail, password_hash: newHashed, role: foundRole, reference_id: refId, must_change_password: mustChange };
         }
       }
     }

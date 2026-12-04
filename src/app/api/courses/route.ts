@@ -662,7 +662,12 @@ export async function DELETE(request: Request) {
 
       // Also delete handover_requests where classGroup matches this course (Bug #26 fix)
       // classGroup format: "<CourseName> - SEM X"
-      const allHandovers = await tx.all("SELECT id, classGroup FROM handover_requests");
+      const allHandovers = courseCollegeId
+        ? await tx.all(
+            "SELECT hr.id, hr.classGroup FROM handover_requests hr LEFT JOIN mentors m ON hr.requestorId = m.id WHERE m.college_id = ? OR m.college_id IS NULL",
+            courseCollegeId
+          )
+        : await tx.all("SELECT id, classGroup FROM handover_requests");
       const handoverIdsToDelete = allHandovers
         .filter((h: any) => h.classGroup && isMatch(h.classGroup))
         .map((h: any) => h.id);
@@ -706,8 +711,12 @@ export async function DELETE(request: Request) {
       }
 
       // 5. Finally delete the course and matching departments table rows
-      await tx.run("DELETE FROM courses WHERE id = ?", id);
-      await tx.run("DELETE FROM departments WHERE id = ? OR name = ?", id, courseName);
+      await tx.run("DELETE FROM courses WHERE id = ?", courseId);
+      if (courseCollegeId) {
+        await tx.run("DELETE FROM departments WHERE (id = ? OR name = ?) AND (college_id = ? OR college_id IS NULL)", courseId, courseName, courseCollegeId);
+      } else {
+        await tx.run("DELETE FROM departments WHERE id = ? OR name = ?", courseId, courseName);
+      }
 
       return {
         slots: slotsToDelete.length,

@@ -287,11 +287,26 @@ export function KAMDashboard({ activeTab: propActiveTab = "overview", onTabChang
       if (m.college_id) mentorsByCollege.set(m.college_id, (mentorsByCollege.get(m.college_id) || 0) + 1);
     });
 
+    const mentorCollegeMap = new Map<string, string>();
+    mentors.forEach(m => {
+      if (m.id && m.college_id) mentorCollegeMap.set(m.id, m.college_id);
+    });
+
     const campusesList = scopedColleges.map(c => {
       const totalStudents = studentsByCollege.get(c.id) || 0;
       const activeFaculty = mentorsByCollege.get(c.id) || 0;
-      const attPct = avgAttendance;
-      const openIssues = requests.filter(r => r.status === "pending" || r.status === "pending_cm" || r.status === "pending_cam").length;
+      const cAtt = kAtt.filter(a => studentCollegeMap.get(a.studentId) === c.id);
+      const cPresent = cAtt.filter(a => {
+        const st = (a.status || "").toLowerCase();
+        return st === "present" || st === "od";
+      }).length;
+      const attPct = cAtt.length > 0 ? Math.round((cPresent / cAtt.length) * 100) : avgAttendance;
+      const openIssues = requests.filter(r => {
+        const st = r.status === "pending" || r.status === "pending_cm" || r.status === "pending_cam";
+        if (!st) return false;
+        const rCollege = (r as any).college_id || mentorCollegeMap.get(r.requestorId) || "";
+        return rCollege === c.id;
+      }).length;
 
       return {
         id: c.id,
@@ -757,9 +772,9 @@ export function KAMDashboard({ activeTab: propActiveTab = "overview", onTabChang
                 <KAMCampusSnapshot
                   college={activeCollege || null}
                   totalStudents={collegeStudents.length}
-                  avgAttendance={kamMetrics.kpis.avgAttendance}
+                  avgAttendance={kamMetrics.campuses.find(c => c.id === activeCollege?.id)?.attendancePct ?? kamMetrics.kpis.avgAttendance}
                   activeFaculty={collegeMentors.length}
-                  healthScore={activeCollege ? Math.min(100, Math.max(70, Math.round(kamMetrics.kpis.avgAttendance * 0.7 + 25))) : 92}
+                  healthScore={kamMetrics.campuses.find(c => c.id === activeCollege?.id)?.healthScore ?? 92}
                   onBackToPortfolio={() => setActiveCollegeId("all")}
                   onNavigateTab={t => setActiveTab(t)}
                 />
@@ -1023,7 +1038,17 @@ export function KAMDashboard({ activeTab: propActiveTab = "overview", onTabChang
                             {day}
                           </td>
                           {timetablePeriods.map((periodStr, colIdx) => {
-                            const matchingSlot = collegeSlots.find(s => s.day === day && s.time === periodStr);
+                            const courseNeedle = (selectedCohortCourse || "").toLowerCase().trim();
+                            const semNeedle = (selectedCohortSem || "").toLowerCase().trim();
+                            const matchingSlot = collegeSlots.find(s => {
+                              if (s.day !== day || s.time !== periodStr) return false;
+                              const sDept = String(s.department || "").toLowerCase();
+                              const sGroup = String(s.classGroup || "").toLowerCase();
+                              const sSem = String((s as any).semester || "").toLowerCase();
+                              const courseOk = !courseNeedle || courseNeedle === "all" || sDept.includes(courseNeedle) || sGroup.includes(courseNeedle);
+                              const semOk = !semNeedle || semNeedle === "all" || sGroup.includes(semNeedle) || sSem === semNeedle || (semNeedle.includes("semester ") && (sSem === semNeedle.replace("semester ", "") || sGroup.includes(semNeedle.replace("semester ", "sem "))));
+                              return courseOk && semOk;
+                            });
                             const slotMentorId = matchingSlot ? (matchingSlot.mentorId || (matchingSlot as any).mentorid) : null;
                             const slotMentor = slotMentorId ? mentors.find(m => m.id === slotMentorId) : null;
                             return (

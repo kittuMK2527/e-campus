@@ -423,7 +423,7 @@ export async function POST(request: Request) {
           assignedBy,
           nowIso,
           existingClearance.id
-        ).catch(() => {});
+        );
       } else {
         const clearanceId = generateId("MSC");
         const subjType = deriveSubjectType(cleanSubject, "Skill");
@@ -444,7 +444,7 @@ export async function POST(request: Request) {
           assignedBy,
           nowIso,
           nowIso
-        ).catch(() => {});
+        );
         preloadedClearances.set(clearanceKey, { id: clearanceId });
       }
 

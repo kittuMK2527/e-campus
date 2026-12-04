@@ -44,6 +44,9 @@ export async function POST(request: Request) {
       console.warn("[signup] rate-limit check failed:", err);
     }
 
+    if (typeof email !== "string" || !email.trim()) {
+      return NextResponse.json({ success: false, message: "Valid email is required." }, { status: 400 });
+    }
     const cleanEmail = email.toLowerCase().trim();
 
     // Both duplicate probes key off the posted email and decide whether the request is
@@ -53,7 +56,7 @@ export async function POST(request: Request) {
     const [userRows, requestRows] = await db.multiQuery(
       [
         { sql: "SELECT id FROM users WHERE LOWER(email) = ?", params: [cleanEmail] },
-        { sql: "SELECT id FROM signup_requests WHERE LOWER(email) = ? AND status = 'pending'", params: [cleanEmail] },
+        { sql: "SELECT id, status FROM signup_requests WHERE LOWER(email) = ?", params: [cleanEmail] },
       ],
       clashFailures
     );
@@ -63,19 +66,32 @@ export async function POST(request: Request) {
     if (userRows.length > 0) {
       return NextResponse.json({ success: false, message: "An account with this email is already registered." }, { status: 400 });
     }
-    if (requestRows.length > 0) {
+    if (requestRows.length > 0 && requestRows[0].status === "pending") {
       return NextResponse.json({ success: false, message: "A signup request for this email is already pending approval." }, { status: 400 });
     }
 
-    const id = generateId("req");
-    await db.run(
-      `INSERT INTO signup_requests (id, name, email, password_hash, requested_role, status, college_id, notes) 
-       VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
-      [id, String(name).trim(), cleanEmail, await hashPasswordAsync(String(password)), requested_role, college_id || null, notes || null]
-    );
+    const passHash = await hashPasswordAsync(String(password));
+    if (requestRows.length > 0) {
+      await db.run(
+        `UPDATE signup_requests
+         SET name = ?, password_hash = ?, requested_role = ?, status = 'pending', college_id = ?, notes = ?
+         WHERE id = ?`,
+        [String(name).trim(), passHash, requested_role, college_id || null, notes || null, requestRows[0].id]
+      );
+    } else {
+      const id = generateId("req");
+      await db.run(
+        `INSERT INTO signup_requests (id, name, email, password_hash, requested_role, status, college_id, notes) 
+         VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        [id, String(name).trim(), cleanEmail, passHash, requested_role, college_id || null, notes || null]
+      );
+    }
 
     return NextResponse.json({ success: true, message: "Signup request submitted successfully. Please wait for administrator approval." });
   } catch (error: any) {
+    if (error?.code === "23505") {
+      return NextResponse.json({ success: false, message: "A signup request for this email already exists." }, { status: 409 });
+    }
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
