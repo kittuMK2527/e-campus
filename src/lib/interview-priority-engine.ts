@@ -70,7 +70,7 @@ export function parseTimeToMinutes(timeStr: string): number {
  * Converts minutes from midnight back to "HH:MM AM/PM".
  */
 export function formatMinutesToTime(totalMins: number): string {
-  let mins = Math.max(0, Math.min(1439, Math.round(totalMins)));
+  const mins = ((Math.round(totalMins) % 1440) + 1440) % 1440;
   let hours = Math.floor(mins / 60);
   const m = mins % 60;
 
@@ -107,7 +107,7 @@ export function generate15MinSlotsForSegment(
       mentor_name: mentorName,
       college_id: collegeId,
       student_name: `Student #${i + 1}`,
-      student_id: `std_${i + 1}`
+      student_id: `std_${collegeId}_${mentorId}_${i + 1}`
     });
     currentMins += 15;
   }

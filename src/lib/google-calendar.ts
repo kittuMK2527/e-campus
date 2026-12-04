@@ -67,7 +67,7 @@ export function getCalendarAppsScriptUrl(): string | null {
 /**
  * Parse human time (e.g. "08:20 AM" or "8.20 AM") on targetDate (YYYY-MM-DD) into ISO string for Google Calendar
  */
-export function formatGCalDateTime(dateStr: string, timeStr?: string): { startISO: string; endISO: string } {
+export function formatGCalDateTime(dateStr: string, timeStr?: string, endTimeStr?: string): { startISO: string; endISO: string } {
   const cleanDate = dateStr && dateStr.includes("-") ? dateStr : getInstitutionDateStr();
   
   const parseHourMin = (t?: string, defaultHour = 9, defaultMin = 0) => {
@@ -77,15 +77,19 @@ export function formatGCalDateTime(dateStr: string, timeStr?: string): { startIS
     const isAM = cleaned.includes("am");
     const timePart = cleaned.replace(/am|pm/g, "").trim();
     const parts = timePart.split(":");
-    let h = parseInt(parts[0], 10) || defaultHour;
-    const m = parseInt(parts[1], 10) || defaultMin;
+    const parsedH = parseInt(parts[0], 10);
+    const parsedM = parseInt(parts[1], 10);
+    let h = Number.isNaN(parsedH) ? defaultHour : parsedH;
+    const m = Number.isNaN(parsedM) ? defaultMin : parsedM;
     if (isPM && h < 12) h += 12;
     if (isAM && h === 12) h = 0;
     return { hour: h, minute: m };
   };
 
   const start = parseHourMin(timeStr, 8, 20);
-  const end = { hour: start.hour, minute: start.minute + 50 };
+  const end = endTimeStr
+    ? parseHourMin(endTimeStr, start.hour, start.minute + 50)
+    : { hour: start.hour, minute: start.minute + 50 };
   if (end.minute >= 60) {
     end.hour += Math.floor(end.minute / 60);
     end.minute = end.minute % 60;
@@ -119,7 +123,7 @@ export async function createGoogleCalendarEvent(options: GoogleCalendarEventOpti
   //    Google's "meeting link is not valid" page, so it must never be minted or persisted.
   let gmeetLink = normalizeGoogleMeetLink(existingMeetLink);
 
-  const { startISO, endISO } = formatGCalDateTime(targetDate, startTime);
+  const { startISO, endISO } = formatGCalDateTime(targetDate, startTime, endTime);
 
   // 2. Try to call Google Apps Script Webhook to create real Google Calendar Event if configured
   let eventCreated = false;
@@ -224,7 +228,7 @@ export function generateStudentGCalUrl(options: {
   mentorName?: string;
 }): string {
   const { studentName, studentEmail, subject, targetDate, slotStartTime, slotEndTime, gmeetLink, mentorName } = options;
-  const { startISO, endISO } = formatGCalDateTime(targetDate, slotStartTime);
+  const { startISO, endISO } = formatGCalDateTime(targetDate, slotStartTime, slotEndTime);
   const title = `Technical Interview: ${subject} - ${studentName}`;
   const description = `1-on-1 Structured Evaluation Session\nSubject: ${subject}\nCandidate: ${studentName}\nEvaluator: ${mentorName || 'Faculty Panel'}\nSlot Time: ${slotStartTime} - ${slotEndTime}\n\n${buildEventDescription("", gmeetLink ?? null).trim()}`;
   const attendeesList = [studentEmail].filter(Boolean).join(",");

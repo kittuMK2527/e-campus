@@ -161,8 +161,9 @@ export async function buildLndDemoTemplate(
     const sortedSlots = Array.from(campusSlotsList).sort((a, b) => parseSlotTimeToMinutes(a) - parseSlotTimeToMinutes(b));
 
     if (sortedSlots.length > 0) {
-      const earliestSlot = sortedSlots[0];
-      const latestSlot = sortedSlots[sortedSlots.length - 1];
+      const stripPeriod = (s: string) => s.replace(/^period\s*\d+\s*\((.*)\)$/i, "$1").trim();
+      const earliestSlot = stripPeriod(sortedSlots[0]);
+      const latestSlot = stripPeriod(sortedSlots[sortedSlots.length - 1]);
       const startTime = earliestSlot.split("-")[0]?.trim() || earliestSlot;
       const endTime = latestSlot.split("-")[1]?.trim() || latestSlot;
       return { collegeName, startTime, endTime, workingHours: `${startTime} - ${endTime}` };

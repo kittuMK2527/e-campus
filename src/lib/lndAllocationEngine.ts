@@ -39,7 +39,8 @@ export type LndSlotSnapshot = {
 /** Slot time in minutes from midnight. Accepts any string shape; unknown times sort last. */
 export function parseSlotTimeToMinutes(t: string): number {
   if (!t) return UNPARSEABLE_MIN;
-  const match = t.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(AM|PM)?/i);
+  const withoutPeriod = String(t).replace(/period\s*\d+/gi, "").trim();
+  const match = withoutPeriod.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(AM|PM)?/i);
   if (!match) return UNPARSEABLE_MIN;
   let hr = parseInt(match[1], 10);
   const min = match[2] ? parseInt(match[2], 10) : 0;
@@ -82,7 +83,7 @@ export function extractSlotStartAndEnd(timeSlotStr: string): { startMin: number;
     const eHr = parseInt(matches[1][1], 10);
     if (!matches[0][3] && sHr >= 1 && sHr <= 6) s += 12 * 60;
     if (!matches[1][3] && eHr >= 1 && eHr <= 6) e += 12 * 60;
-    if (!matches[0][3] && matches[1][3] && matches[1][3].toUpperCase() === "PM" && sHr < 12 && sHr <= eHr) {
+    if (!matches[0][3] && matches[1][3] && matches[1][3].toUpperCase() === "PM" && sHr < 12 && eHr < 12 && sHr <= eHr) {
       if (s < 12 * 60) s += 12 * 60;
     }
     return { startMin: s, endMin: Math.max(s, e) };
@@ -157,7 +158,7 @@ function smeWindowsFor(snap: LndSlotSnapshot, smeId: string, dayName: string): G
     if (a.is_active === 0) return false;
     const aDay = (a.day_of_week || "").toLowerCase().trim();
     const mappedDay = (mapDayOrderToDayName(a.day_of_week, "") || "").toLowerCase().trim();
-    return aDay === targetDay || mappedDay === targetDay || aDay.startsWith(targetDay.slice(0, 3));
+    return aDay === targetDay || mappedDay === targetDay || (Boolean(targetDay) && aDay.startsWith(targetDay.slice(0, 3)));
   });
 }
 
@@ -486,8 +487,17 @@ function isEntityBusy(
 ): boolean {
   if (!slotName) return false;
   if (isSme) {
-    const hasDbDemo = (snap.demoSessions || []).some(ds => ds.smeId === entityId && ds.dateStr === dateStr && ds.timeSlot === slotName);
-    const hasGenDemo = currentGenerated.some(g => g.smeId === entityId && g.dateStr === dateStr && g.timeSlot === slotName);
+    const hasDbDemo = (snap.demoSessions || []).some(ds =>
+      ds.smeId === entityId &&
+      ds.dateStr === dateStr &&
+      isActiveSession(ds) &&
+      (isTimeSlotMatch(ds.timeSlot, slotName) || checkTimeOverlap(ds.timeSlot, slotName))
+    );
+    const hasGenDemo = currentGenerated.some(g =>
+      g.smeId === entityId &&
+      g.dateStr === dateStr &&
+      (isTimeSlotMatch(g.timeSlot, slotName) || checkTimeOverlap(g.timeSlot, slotName))
+    );
     return hasDbDemo || hasGenDemo;
   }
   return mentorSlotAvailabilityAt(snap, entityId, dateStr, slotName, undefined, currentGenerated).status !== "free";
@@ -601,7 +611,7 @@ export function autoAssignSmes(
     }
 
     const mentorStatus = mentorSlotAvailabilityAt(snap, mentorId, dateStr, timeSlot, undefined, pending());
-    if (mentorStatus.status !== "free" && mentorStatus.status !== "preview") {
+    if (mentorStatus.status !== "free") {
       fail("exc_mbusy", "Mentor Timetable Conflict",
         `Mentor ${mentorName} is occupied: ${mentorStatus.label || mentorStatus.details} at ${timeSlot} on ${dateStr}.`);
       return;

@@ -202,25 +202,7 @@ export async function POST(request: Request) {
       if (entry?.student_id) byStudent.set(String(entry.student_id), entry);
     }
 
-    const alreadySaved = new Set<string>();
     const studentIds = Array.from(byStudent.keys());
-    for (let index = 0; index < studentIds.length; index += 400) {
-      const chunk = studentIds.slice(index, index + 400);
-      const placeholders = chunk.map(() => "?").join(", ");
-      const rows = await db.all(
-        `SELECT student_id FROM student_exam_marks WHERE exam_id = ? AND student_id IN (${placeholders})`,
-        exam_id,
-        ...chunk
-      );
-      rows.forEach((row: any) => alreadySaved.add(String(row.student_id)));
-    }
-    if (alreadySaved.size > 0) {
-      return NextResponse.json({
-        success: false,
-        message: "Some selected students already have saved marks or attendance. Saved rows are locked; use the approved correction request for changes.",
-        locked_student_ids: Array.from(alreadySaved),
-      }, { status: 409 });
-    }
 
     const evaluatedByName = evaluated_by || "Campus Manager";
     const attendedByName = evaluated_by || "Faculty Mentor";
@@ -289,7 +271,24 @@ export async function POST(request: Request) {
       ]);
     }
 
+    let lockedIds: string[] = [];
     await db.transaction(async (tx) => {
+      const alreadySaved = new Set<string>();
+      for (let index = 0; index < studentIds.length; index += 400) {
+        const chunk = studentIds.slice(index, index + 400);
+        const placeholders = chunk.map(() => "?").join(", ");
+        const rows = await tx.all(
+          `SELECT student_id FROM student_exam_marks WHERE exam_id = ? AND student_id IN (${placeholders})`,
+          exam_id,
+          ...chunk
+        );
+        rows.forEach((row: any) => alreadySaved.add(String(row.student_id)));
+      }
+      if (alreadySaved.size > 0) {
+        lockedIds = Array.from(alreadySaved);
+        return;
+      }
+
       for (const chunk of chunkList(markRows, 100)) {
         const values = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)").join(", ");
         await tx.run(
@@ -318,6 +317,14 @@ export async function POST(request: Request) {
       }
     });
 
+    if (lockedIds.length > 0) {
+      return NextResponse.json({
+        success: false,
+        message: "Some selected students already have saved marks or attendance. Saved rows are locked; use the approved correction request for changes.",
+        locked_student_ids: lockedIds,
+      }, { status: 409 });
+    }
+
     notifyRealtimeEvent({
       domain: "exams",
       action: "marks_updated",
@@ -332,10 +339,12 @@ export async function POST(request: Request) {
     });
 
     if (studentIds.length > 0) {
+      const examSubject = exam.subject_name || exam.subject || "Exam";
+      const examLabel = exam.exam_type ? `${examSubject} (${exam.exam_type})` : examSubject;
       dispatchSystemNotification(db, {
         userIds: studentIds,
-        title: `Exam Marks Published — ${exam.subject || "Exam"}`,
-        message: `Your marks for ${exam.name || exam.subject} have been recorded. Check Exams to view your score.`,
+        title: `Exam Marks Published — ${examSubject}`,
+        message: `Your marks for ${examLabel} have been recorded. Check Exams to view your score.`,
         link: "/student/exams",
         type: "success",
         domain: "exams",

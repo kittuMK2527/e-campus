@@ -45,7 +45,7 @@ export default function AdminTabPage() {
         window.history.pushState(null, "", targetUrl);
       }
     }
-  }, []);
+  }, [routeTab]);
 
   return (
     <DashboardLayout requiredRole="admin">

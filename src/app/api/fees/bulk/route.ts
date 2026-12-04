@@ -32,15 +32,13 @@ export async function POST(request: Request) {
       // Load all students and colleges to do matching in memory
       const allStudents = await tx.all("SELECT id, name, email, phone, college_id, register_number FROM students");
 
-      // Read counter for receipts
-      // Quoted alias: Postgres folds bare identifiers to lowercase, so `as maxR` would
-      // arrive as `maxr` and the counter would silently restart at 100001 every import.
-      const maxReceiptRow = await tx.get('SELECT MAX(receipt_no) as "maxR" FROM fee_payments');
+      const existingReceipts = await tx.all("SELECT receipt_no FROM fee_payments WHERE receipt_no LIKE 'RCPT-%'");
       let receiptNum = 100001;
-      if (maxReceiptRow && maxReceiptRow.maxR) {
-        const match = String(maxReceiptRow.maxR).match(/\d+/);
+      for (const r of existingReceipts) {
+        const match = String(r.receipt_no || "").match(/^RCPT-(\d+)$/);
         if (match) {
-          receiptNum = parseInt(match[0]) + 1;
+          const parsed = parseInt(match[1], 10);
+          if (parsed >= receiptNum) receiptNum = parsed + 1;
         }
       }
 

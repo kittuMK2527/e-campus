@@ -6,6 +6,7 @@ import { generateId } from "@/lib/id";
 import { getInstitutionDateStr } from "@/lib/localDate";
 import { dispatchSystemNotification } from "@/lib/notifications";
 import { notifyRealtimeEvent } from "@/lib/realtimeServer";
+import { canActOnCollege } from "@/lib/requestScope";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -121,6 +122,13 @@ export async function POST(request: Request) {
 
     if (!schedules || schedules.length === 0) {
       return NextResponse.json({ success: false, message: "No exam data provided" }, { status: 400 });
+    }
+
+    const uniqueCollegeIds = Array.from(new Set(schedules.map((s: any) => s?.college_id).filter(Boolean)));
+    for (const cid of uniqueCollegeIds) {
+      if (!(await canActOnCollege(db, auth!.user, String(cid)))) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
     }
 
     // Build every row first, then write in a handful of statements. Per-item
@@ -313,6 +321,9 @@ export async function DELETE(request: Request) {
 
     const db = await getDb();
     const exam = await db.get("SELECT college_id, exam_date FROM exam_schedules WHERE id = ?", [id]);
+    if (exam?.college_id && !(await canActOnCollege(db, auth!.user, exam.college_id))) {
+      return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+    }
     await db.run("DELETE FROM exam_schedules WHERE id = ?", [id]);
     await db.run("DELETE FROM student_exam_marks WHERE exam_id = ?", [id]);
 

@@ -7,11 +7,19 @@ import { generateId } from "@/lib/id";
 import { ensureMigration } from "@/lib/migrations";
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "L and D", "hr", "program_ops", "mentor"]
+    });
+    if (errorResponse || !auth) return errorResponse!;
+    const user = auth.user;
     const db = await getDb();
     await ensureMigration("schema_alignment_2026_10");
-    const rows = await db.all("SELECT * FROM campus_issues ORDER BY escalatedAt DESC");
+    let rows: any[];
+    if ((user.role === "cm" || user.role === "mentor") && user.college_id) {
+      rows = await db.all("SELECT * FROM campus_issues WHERE collegeId = ? ORDER BY escalatedAt DESC", [user.college_id]);
+    } else {
+      rows = await db.all("SELECT * FROM campus_issues ORDER BY escalatedAt DESC");
+    }
     const issues = rows.map((row: any) => ({ ...row, desc: row.desc_text ?? row.desc ?? "" }));
     return NextResponse.json({ success: true, issues });
   } catch (error: any) {

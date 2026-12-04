@@ -40,9 +40,7 @@ const PUBLIC_API_PATHS = new Set<string>([
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  const sessionToken =
-    request.cookies.get(SESSION_COOKIE_NAME)?.value ||
-    request.cookies.get("fp_session")?.value;
+  const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   const hasValidToken = Boolean(sessionToken && sessionToken.trim().length > 0);
 
   // A. Protected UI Dashboard Routes -> 307 Redirect to / if no session

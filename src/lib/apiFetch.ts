@@ -78,7 +78,7 @@ export function installFetchInterceptor() {
   const originalFetch = window.fetch;
   window.fetch = async function (input: RequestInfo | URL, init?: RequestInit) {
     let url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-    const method = (init?.method || "GET").toUpperCase();
+    const method = (init?.method || (input instanceof Request ? input.method : "GET") || "GET").toUpperCase();
     const isMutation = method === "POST" || method === "PUT" || method === "DELETE" || method === "PATCH";
     const serverCached = method === "GET" && isServerCachedGet(url);
 
@@ -213,7 +213,8 @@ export async function apiFetch<T = any>(
       ...(headers as Record<string, string>)
     }
   });
-  const res = isGet ? await fetchWithNetworkRetry(doFetch) : await doFetch();
+  const hasInterceptor = typeof window !== "undefined" && Boolean((window as any).__ecampus_fetch_intercepted);
+  const res = (isGet && !hasInterceptor) ? await fetchWithNetworkRetry(doFetch) : await doFetch();
 
   const contentType = res.headers.get("content-type") || "";
   let data: any;

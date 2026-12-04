@@ -2519,7 +2519,15 @@ export const InterviewModule: React.FC<InterviewModuleProps> = ({
     let assignedCount = Math.max(1, Number(req?.allocated_students || req?.student_count || 10));
 
     if (isMentor && currentMentor?.id) {
-      const assignedIds: string[] = req.assigned_mentor_ids ? JSON.parse(req.assigned_mentor_ids) : [];
+      let assignedIds: string[] = [];
+      try {
+        assignedIds = Array.isArray(req.assigned_mentor_ids)
+          ? req.assigned_mentor_ids
+          : (req.assigned_mentor_ids ? JSON.parse(req.assigned_mentor_ids) : []);
+      } catch {
+        assignedIds = [];
+      }
+      if (!Array.isArray(assignedIds)) assignedIds = [];
       if (assignedIds.includes(currentMentor.id) && req.mentor_id !== currentMentor.id) {
         const myIndex = assignedIds.indexOf(currentMentor.id);
         const batchSize = 3;
@@ -4169,13 +4177,23 @@ export const InterviewModule: React.FC<InterviewModuleProps> = ({
                           </div>
 
                           {/* Assigned External Faculty List */}
-                          {req.assigned_mentor_ids && JSON.parse(req.assigned_mentor_ids).length > 0 && (
+                          {(() => {
+                            let assignedList: string[] = [];
+                            try {
+                              assignedList = Array.isArray(req.assigned_mentor_ids)
+                                ? req.assigned_mentor_ids
+                                : (req.assigned_mentor_ids ? JSON.parse(req.assigned_mentor_ids) : []);
+                            } catch {
+                              assignedList = [];
+                            }
+                            if (!Array.isArray(assignedList) || assignedList.length === 0) return null;
+                            return (
                             <div className="p-3.5 bg-amber-50/60 border border-amber-200 rounded-xl space-y-1.5">
                               <div className="text-[10px] font-black text-zinc-900 uppercase">
                                 External Faculty Assigned to Conduct Evaluations
                               </div>
                               <div className="flex flex-wrap gap-2">
-                                {JSON.parse(req.assigned_mentor_ids).map((id: string) => {
+                                {assignedList.map((id: string) => {
                                   const m = mentors.find(x => x.id === id);
                                   const col = activeCollegesList.find(c => c.id === m?.college_id);
                                   return (
@@ -4187,7 +4205,8 @@ export const InterviewModule: React.FC<InterviewModuleProps> = ({
                                 })}
                               </div>
                             </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       ) : (
                         /* 2. Evaluating CAM Panel: Map Available Mentors from Evaluating Campus */

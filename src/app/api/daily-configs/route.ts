@@ -10,6 +10,7 @@ import { getInstitutionDateStr, parseLocalDate, shiftDateStr } from "@/lib/local
 import { notifyRealtimeEvent } from "@/lib/realtimeServer";
 import { dispatchSystemNotification } from "@/lib/notifications";
 import { getWeekBoundaries, autoFillWeekFromAnchor, cascadeRealignCycle } from "@/lib/dailyConfigForm";
+import { canActOnCollege } from "@/lib/requestScope";
 import crypto from "crypto";
 
 const noCacheHeaders = {
@@ -456,6 +457,10 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { college_id, dateStr, startDate, endDate, day_type, day_order, notes, session_mode, auto_advance, action } = body;
 
+    if (college_id && !(await canActOnCollege(db, auth.user, college_id))) {
+      return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+    }
+
     // Handle auto-adapt next week action
     if (action === "auto_adapt_next_week") {
       return await handleAutoAdaptNextWeek(db, body);
@@ -706,6 +711,10 @@ export async function DELETE(request: Request) {
       ? auth.user.college_id
       : requestedCollegeId;
 
+    if (collegeId && !(await canActOnCollege(db, auth.user, collegeId))) {
+      return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+    }
+
     // Multi-delete support (ids or dateStrs)
     const rawIds = bodyData.ids || searchParams.get("ids");
     const ids: string[] = Array.isArray(rawIds)
@@ -727,7 +736,11 @@ export async function DELETE(request: Request) {
     if (ids.length > 0) {
       for (const chunk of chunkBy(ids, 100)) {
         const placeholders = chunk.map(() => "?").join(",");
-        await db.run(`DELETE FROM campus_daily_configs WHERE id IN (${placeholders})`, ...chunk);
+        if (!isSuper && collegeId) {
+          await db.run(`DELETE FROM campus_daily_configs WHERE college_id = ? AND id IN (${placeholders})`, collegeId, ...chunk);
+        } else {
+          await db.run(`DELETE FROM campus_daily_configs WHERE id IN (${placeholders})`, ...chunk);
+        }
       }
       deletedCount += ids.length;
     }
@@ -744,7 +757,11 @@ export async function DELETE(request: Request) {
     }
 
     if (id && !ids.includes(id)) {
-      await db.run("DELETE FROM campus_daily_configs WHERE id = ?", id);
+      if (!isSuper && collegeId) {
+        await db.run("DELETE FROM campus_daily_configs WHERE id = ? AND college_id = ?", id, collegeId);
+      } else {
+        await db.run("DELETE FROM campus_daily_configs WHERE id = ?", id);
+      }
       if (collegeId && dateStr) {
         await db.run("DELETE FROM campus_daily_configs WHERE college_id = ? AND dateStr = ?", collegeId, dateStr);
       }

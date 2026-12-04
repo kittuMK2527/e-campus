@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { type SessionPayload } from "@/lib/session";
 import { extractSessionToken, normalizeRole, loadSession, loadUser } from "@/lib/authGuard";
+import { CSRF_HEADER_NAME, verifyCsrfToken } from "@/lib/csrf";
 import { logger } from "@/lib/logger";
 
 // Re-export normalizeRole for backward compatibility
@@ -22,7 +23,10 @@ export class ApiAuthError extends Error {
   }
 }
 
-export async function getSessionFromRequest(request: Request): Promise<SessionPayload | null> {
+export async function getSessionFromRequest(
+  request: Request,
+  options: { checkCsrf?: boolean } = {}
+): Promise<SessionPayload | null> {
   const token = extractSessionToken(request);
   if (!token) return null;
 
@@ -38,6 +42,17 @@ export async function getSessionFromRequest(request: Request): Promise<SessionPa
   }
 
   if (!validated.isValid || !validated.userId) return null;
+
+  if (options.checkCsrf) {
+    const method = request.method.toUpperCase();
+    const isMutation = method === "POST" || method === "PUT" || method === "DELETE" || method === "PATCH";
+    if (isMutation) {
+      const submittedCsrf = request.headers.get(CSRF_HEADER_NAME);
+      if (!verifyCsrfToken(submittedCsrf, validated.csrfSecret)) {
+        throw new ApiAuthError("Forbidden: Invalid or missing CSRF token.", 403, "INVALID_CSRF");
+      }
+    }
+  }
 
   let liveUser;
   try {
@@ -63,7 +78,7 @@ export async function getSessionFromRequest(request: Request): Promise<SessionPa
 
 /** Throws ApiAuthError(401) when there is no valid session cookie. */
 export async function requireSession(request: Request): Promise<SessionPayload> {
-  const session = await getSessionFromRequest(request);
+  const session = await getSessionFromRequest(request, { checkCsrf: true });
   if (!session) {
     throw new ApiAuthError("Unauthorized: missing or invalid session.", 401);
   }

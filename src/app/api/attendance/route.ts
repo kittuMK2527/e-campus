@@ -198,7 +198,7 @@ export async function POST(request: Request) {
       const [studentRows, existingRows] = await db.multiQuery(
         [
           { sql: "SELECT id, name, college_id, correction_count FROM students WHERE id = ?", params: [studentId] },
-          { sql: "SELECT status FROM student_attendance WHERE studentId = ? AND slotId = ? AND dateStr = ?", params: [studentId, slotId, dateStr] },
+          { sql: "SELECT id, status FROM student_attendance WHERE studentId = ? AND slotId = ? AND dateStr = ?", params: [studentId, slotId, dateStr] },
         ],
         correctFailures
       );
@@ -259,6 +259,7 @@ export async function POST(request: Request) {
       // separate round trips (and could half-apply). One transaction, one connection.
       const logId = generateId("l");
       const description = `Attendance corrected for ${student.name} (${studentId}) on ${dateStr} in slot ${slotId}. Status changed from ${oldStatus.toUpperCase()} to ${newStatus.toUpperCase()}. Reason: "${reason}"`;
+      let insertedRecordId: string | null = null;
       await db.transaction(async (tx) => {
         if (existing) {
           // Update existing
@@ -268,10 +269,10 @@ export async function POST(request: Request) {
           );
         } else {
           // Insert new
-          const recordId = makeAttendanceId();
+          insertedRecordId = makeAttendanceId();
           await tx.run(
             "INSERT INTO student_attendance (id, studentId, slotId, dateStr, status, markedBy, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [recordId, studentId, slotId, dateStr, newStatus, realActorName, new Date().toISOString()]
+            [insertedRecordId, studentId, slotId, dateStr, newStatus, realActorName, new Date().toISOString()]
           );
         }
 
@@ -305,7 +306,7 @@ export async function POST(request: Request) {
       const nowStr = new Date().toISOString();
       const correctedRow = existing
         ? { ...existing, status: newStatus, markedBy: realActorName, timestamp: nowStr }
-        : { id: existing?.id || makeAttendanceId(), studentId, slotId, dateStr, status: newStatus, markedBy: realActorName, timestamp: nowStr };
+        : { id: insertedRecordId || makeAttendanceId(), studentId, slotId, dateStr, status: newStatus, markedBy: realActorName, timestamp: nowStr };
 
       notifyRealtimeEvent({
         domain: "attendance",
@@ -447,17 +448,19 @@ export async function POST(request: Request) {
         const ST_BATCH = 50; // 50 students × 7 cols = 350 params, well under Turso's 32766 limit
         for (let i = 0; i < validStudents.length; i += ST_BATCH) {
           const chunk = validStudents.slice(i, i + ST_BATCH);
-          const placeholders = chunk.map(() => "(?, ?, ?, ?, ?, ?, 'Active', ?)").join(", ");
+          const placeholders = chunk.map(() => "(?, ?, ?, ?, ?, ?, ?, 'Active', ?)").join(", ");
           const params: any[] = [];
           chunk.forEach((st: any) => {
+            const fallbackEmail = `${String(st.roll_number || st.id).toLowerCase().replace(/[^a-z0-9._-]/g, "_")}@student.local`;
             params.push(
               st.id, st.name, st.roll_number || st.id,
+              st.email || fallbackEmail,
               st.department || "General", st.classGroup || "General Batch",
               st.college_id || effectiveCollegeId || null, nowStr
             );
           });
           studentBatchStatements.push({
-            sql: `INSERT INTO students (id, name, roll_number, department, classGroup, college_id, status, created_at)
+            sql: `INSERT INTO students (id, name, roll_number, email, department, classGroup, college_id, status, created_at)
                   VALUES ${placeholders}
                   ON CONFLICT(id) DO UPDATE SET
                     name = COALESCE(excluded.name, name),

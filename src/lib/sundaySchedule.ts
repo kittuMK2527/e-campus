@@ -163,7 +163,7 @@ export function bandOfPeriodRows(rows: string[]): TimingBand | null {
     if (!head || !tail) continue;
     const start = parseTimeToMinutes(head.trim());
     const end = parseTimeToMinutes(tail.trim());
-    if (!start || !end) continue;
+    if (start == null || end == null || start < 0 || end < 0) continue;
     periods++;
     if (start < min) min = start;
     if (end > max) max = end;

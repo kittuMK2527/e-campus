@@ -1215,7 +1215,7 @@ const migrations: Migration[] = [
     }
   },
   {
-    name: "student_od_approval_flow",
+    name: "student_od_approval_flow_v2",
     run: async (db) => {
       const stmts = [
         "ALTER TABLE leave_requests ADD COLUMN IF NOT EXISTS start_date VARCHAR(50)",
@@ -1323,10 +1323,13 @@ function loadAppliedNames(db: PostgresDbAdapter): Promise<Set<string>> {
           name VARCHAR(255) PRIMARY KEY,
           applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
-      `).catch(() => {});
-      const rows = await db.all("SELECT name FROM applied_migrations").catch(() => []);
+      `);
+      const rows = await db.all("SELECT name FROM applied_migrations");
       return new Set<string>(rows.map((row: any) => String(row.name)));
-    })();
+    })().catch((err) => {
+      appliedNames = null;
+      throw err;
+    });
   }
   return appliedNames;
 }

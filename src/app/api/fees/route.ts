@@ -69,7 +69,7 @@ export async function GET(request: Request) {
             LEFT JOIN fee_totals f ON f.college_id = c.id
             LEFT JOIN payment_totals p ON p.college_id = c.id
             ORDER BY c.name, c.id`),
-          db.get(`SELECT COALESCE(SUM(amount), 0) AS "todayRevenue" FROM fee_payments WHERE payment_date LIKE ?`,
+          db.get(`SELECT COALESCE(SUM(amount), 0) AS "todayRevenue" FROM fee_payments WHERE CAST(payment_date AS TEXT) LIKE ?`,
             `${getInstitutionDateStr()}%`),
           db.all('SELECT DISTINCT college_id, department, semester, batch_start_year AS year, classGroup AS "classGroup" FROM students')
         ]);
@@ -342,6 +342,12 @@ export async function GET(request: Request) {
           params: [...collegeIds, ...dateParams]
         }
       ], failedSlices) : [[], [], []];
+      if (failedSlices.length > 0) {
+        return NextResponse.json(
+          { success: false, message: "Could not load fee data. Please try again." },
+          { status: 500 }
+        );
+      }
 
       const totalFees = fees.reduce((s: number, f: any) => s + (Number(f.amount) || 0), 0);
       const totalPaid = fees.reduce((s: number, f: any) => s + (Number(f.paid_amount) || 0), 0);
@@ -473,8 +479,11 @@ export async function POST(request: Request) {
       if (!isFeeAdmin) {
         return NextResponse.json({ success: false, message: "Only fee managers can edit fee records." }, { status: 403 });
       }
-      const targetPaid = paidAmount !== undefined ? Number(paidAmount) : fee.paid_amount;
-      const targetAmount = amount !== undefined ? Number(amount) : fee.amount;
+      const targetPaid = paidAmount !== undefined ? Number(paidAmount) : Number(fee.paid_amount);
+      const targetAmount = amount !== undefined ? Number(amount) : Number(fee.amount);
+      if (!Number.isFinite(targetPaid) || !Number.isFinite(targetAmount) || targetPaid < 0 || targetAmount < 0) {
+        return NextResponse.json({ success: false, message: "Invalid numeric fee or paid amount." }, { status: 400 });
+      }
       const targetTerm = termName || fee.term_name;
       const targetDue = dueDate !== undefined ? dueDate : fee.due_date;
       const targetPayLink = payLink !== undefined ? payLink : (fee.pay_link || "");

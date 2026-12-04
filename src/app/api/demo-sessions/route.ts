@@ -3,7 +3,14 @@ export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { getDb, chunkList, inPlaceholders, type QueryFailure } from "@/lib/db";
 import { deriveSubjectType } from "@/lib/skillTracker";
-import { requireRole, requireSession, apiAuthErrorResponse, normalizeRole } from "@/lib/api-auth";
+import { requireRole, requireSession, apiAuthErrorResponse } from "@/lib/api-auth";
+
+function normalizeRole(role?: string | null): string {
+  const clean = String(role || "").trim().toLowerCase();
+  if (clean === "cam") return "cm";
+  if (clean === "l&d" || clean === "l_d" || clean === "l and d" || clean === "l&d team" || clean === "l & d" || clean === "allocator" || clean === "lnd" || clean === "ld") return "L and D";
+  return String(role || "").trim();
+}
 import { generateId } from "@/lib/id";
 import { dispatchSystemNotification } from "@/lib/notifications";
 import { ensureMigration } from "@/lib/migrations";
@@ -194,12 +201,19 @@ export async function POST(request: Request) {
     const { action } = body;
 
     // Role-based authorization
+    let callerSession: Awaited<ReturnType<typeof requireSession>> | null = null;
     if (action === "book" || action === "bulk-book" || action === "update" || action === "swap" || action === "makeup-book") {
-      await requireRole(request, "admin", "L and D", "head_sme");
+      callerSession = await requireRole(request, "admin", "L and D", "head_sme");
     } else if (action === "evaluate") {
-      await requireRole(request, "sme", "head_sme", "admin", "L and D");
+      callerSession = await requireRole(request, "sme", "head_sme", "admin", "L and D");
     } else if (action === "reschedule") {
-      await requireSession(request);
+      callerSession = await requireSession(request);
+      const rRole = String(callerSession?.role || (callerSession as any)?.user?.role || "").trim().toLowerCase();
+      if (rRole && !["mentor", "admin", "l and d", "l&d", "head_sme"].includes(rRole)) {
+        return NextResponse.json({ success: false, message: `Forbidden: role '${rRole}' is not permitted for this action.` }, { status: 403 });
+      }
+    } else {
+      callerSession = await requireSession(request);
     }
 
     if (action === "book") {
@@ -765,6 +779,10 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, message: "L&D session not found." }, { status: 404 });
       }
 
+      const callerRole = String(callerSession?.role || (callerSession as any)?.user?.role || "").trim().toLowerCase();
+      if (callerRole === "mentor" && callerSession?.userId && session.mentorId !== callerSession.userId) {
+        return NextResponse.json({ success: false, message: "Unauthorized: You can only reschedule your own L&D session." }, { status: 403 });
+      }
       if (session.mentorId !== mentorId) {
         return NextResponse.json({ success: false, message: "Unauthorized: You can only reschedule your own L&D session." }, { status: 403 });
       }

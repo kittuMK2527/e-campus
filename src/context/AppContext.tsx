@@ -1254,7 +1254,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
         setCurrentMentor(null); setCurrentHR(null); setCurrentCAM(null); setCurrentKAM(null); setCurrentAdmin(null); setCurrentStudent(null);
       } else if (parsedRole === "hr") {
-        setCurrentHR(hrList[0] || null);
+        setCurrentHR(hrList[0] || (storedUserId ? { id: storedUserId, name: storedUserName || "HR", email: storedUserEmail, role: "hr" } as any : null));
         setCurrentMentor(null); setCurrentCAM(null); setCurrentKAM(null); setCurrentAdmin(null); setCurrentStudent(null); setCurrentSME(null);
       } else if (parsedRole === "fee_manager") {
         setCurrentMentor(null); setCurrentHR(null); setCurrentCAM(null); setCurrentKAM(null); setCurrentAdmin(null); setCurrentStudent(null); setCurrentSME(null);
@@ -1521,6 +1521,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
   }, [mentors, currentRole, currentMentor]);
+
+  useEffect(() => {
+    if (currentRole === "hr" && hrList.length > 0) {
+      const match = currentHR ? hrList.find(h => h.id === currentHR.id) : hrList[0];
+      if (match && JSON.stringify(match) !== JSON.stringify(currentHR)) {
+        setCurrentHR(match);
+      }
+    }
+  }, [hrList, currentRole, currentHR]);
 
   useEffect(() => {
     if (currentRole === "student" && currentStudent) {

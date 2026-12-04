@@ -391,7 +391,7 @@ export async function GET(request: Request) {
     } else if (collegeId && !isStudent) {
       leaveSql = "SELECT lr.* FROM leave_requests lr LEFT JOIN students s ON lr.studentId = s.id WHERE LOWER(TRIM(s.college_id)) = LOWER(TRIM(?)) OR LOWER(TRIM(lr.classGroup)) IN (SELECT LOWER(TRIM(classGroup)) FROM class_mentor_assignments WHERE LOWER(TRIM(college_id)) = LOWER(TRIM(?))) OR LOWER(TRIM(lr.classGroup)) IN (SELECT LOWER(TRIM(mentor_group)) FROM mentors WHERE LOWER(TRIM(college_id)) = LOWER(TRIM(?))) ORDER BY lr.timestamp DESC LIMIT 100";
       leaveParams = [collegeId, collegeId, collegeId];
-    } else if (!isStudent && (isCM || isAdminOrKAM)) {
+    } else if (!isStudent && isAdminOrKAM) {
       leaveSql = "SELECT * FROM leave_requests ORDER BY timestamp DESC LIMIT 100";
       leaveParams = [];
     } else {

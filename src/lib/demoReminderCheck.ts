@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import { getLocalDateStr, INSTITUTION_TIME_ZONE } from "@/lib/localDate";
+import { getLocalDateStr, getInstitutionCurrentMinutes } from "@/lib/localDate";
 import { dispatchSystemNotification } from "@/lib/notifications";
 
 export function parseClockMinutes(t: string): number {
@@ -16,7 +16,7 @@ export function parseClockMinutes(t: string): number {
 
 export function parseSlotWindow(slot: string): { startMin: number; endMin: number } {
   if (!slot) return { startMin: 540, endMin: 600 };
-  const range = slot.match(/(\d{1,2}:\d{2}\s*(?:AM|PM))\s*-\s*(\d{1,2}:\d{2}\s*(?:AM|PM))/i);
+  const range = slot.match(/(\d{1,2}[:.]\d{2}\s*(?:AM|PM))\s*-\s*(\d{1,2}[:.]\d{2}\s*(?:AM|PM))/i);
   if (!range) return { startMin: 540, endMin: 600 };
   const s = parseClockMinutes(range[1]);
   const e = parseClockMinutes(range[2]);
@@ -24,15 +24,7 @@ export function parseSlotWindow(slot: string): { startMin: number; endMin: numbe
 }
 
 export function getInstitutionClockMinutes(at: Date = new Date()): number {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: INSTITUTION_TIME_ZONE,
-    hour: "numeric",
-    minute: "numeric",
-    hour12: false
-  }).formatToParts(at);
-  const hour = parseInt(parts.find(p => p.type === "hour")?.value || "0", 10);
-  const minute = parseInt(parts.find(p => p.type === "minute")?.value || "0", 10);
-  return hour * 60 + minute;
+  return getInstitutionCurrentMinutes(at);
 }
 
 /**

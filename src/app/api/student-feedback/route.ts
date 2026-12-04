@@ -206,7 +206,7 @@ export async function GET(request: Request) {
       const { auth } = await requireAuth(request).catch(() => ({ auth: null }));
       if (auth && auth.user.role === "student") {
         const studentReg = (auth.user as any).register_number || (auth.user as any).registerNumber || auth.user.reference_id || "";
-        if (studentReg && studentReg.toLowerCase() !== regNo.trim().toLowerCase()) {
+        if (!studentReg || studentReg.toLowerCase() !== regNo.trim().toLowerCase()) {
           return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
         }
       }
@@ -214,6 +214,12 @@ export async function GET(request: Request) {
         "SELECT * FROM ecampus_student_mentor_feedback WHERE LOWER(TRIM(register_number)) = LOWER(TRIM(?)) LIMIT 1",
         [regNo.trim()]
       );
+      if (!auth) {
+        return NextResponse.json({
+          success: true,
+          hasSubmitted: !!feedback,
+        });
+      }
       return NextResponse.json({
         success: true,
         hasSubmitted: !!feedback,

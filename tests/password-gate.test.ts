@@ -212,8 +212,8 @@ describe.each(ROLES)("mandatory password gate: %s", (role) => {
     expect(h.hashPassword).toHaveBeenCalledExactlyOnceWith(NEW);
     expect(h.transaction).toHaveBeenCalledTimes(1);
     expect(h.txRun).toHaveBeenNthCalledWith(1,
-      "UPDATE users SET password_hash = ?, plain_password = ?, must_change_password = 0, updated_at = ? WHERE id = ?",
-      ["test-new-hash", NEW, expect.any(String), "user-1"],
+      "UPDATE users SET password_hash = ?, plain_password = NULL, must_change_password = 0, updated_at = ? WHERE id = ?",
+      ["test-new-hash", expect.any(String), "user-1"],
     );
     const profileTable = role === "student" ? "students" : role === "mentor" ? "mentors" : null;
     if (profileTable) {

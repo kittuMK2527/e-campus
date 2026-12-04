@@ -77,8 +77,8 @@ export async function POST(request: Request) {
     // every role screen still validated the old hash.
     await db.transaction(async (tx) => {
       await tx.run(
-        "UPDATE users SET password_hash = ?, plain_password = ?, must_change_password = 0, updated_at = ? WHERE id = ?",
-        [hashedNewPass, newPassword, nowStr, user.id]
+        "UPDATE users SET password_hash = ?, plain_password = NULL, must_change_password = 0, updated_at = ? WHERE id = ?",
+        [hashedNewPass, nowStr, user.id]
       );
 
       if (user.role === "student") {

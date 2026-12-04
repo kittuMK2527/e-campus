@@ -329,7 +329,7 @@ export function createPostgresAdapter(pool: pg.Pool): PostgresDbAdapter {
           }
           await client.query("COMMIT");
         } catch (err) {
-          await client.query("ROLLBACK");
+          await client.query("ROLLBACK").catch(() => {});
           throw err;
         } finally {
           client.release();
@@ -404,7 +404,8 @@ export function createPostgresAdapter(pool: pg.Pool): PostgresDbAdapter {
               continue;
             }
             nonNoopIndices.push(i);
-            const inlined = inlineQueryParams(q.sql, q.params);
+            const adapted = adaptSqlText(q.sql, q.params || []);
+            const inlined = inlineQueryParams(adapted.sql, adapted.params);
             stmts.push(inlined.trim().replace(/;+$/, '') + ';');
           }
 

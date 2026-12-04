@@ -6,12 +6,16 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAuth } from "@/lib/authGuard";
 import { ensureMigration } from "@/lib/migrations";
+import { canActOnCollege } from "@/lib/requestScope";
 
 // GET /api/campus/concerns?collegeId=...&kamId=...
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "L and D", "hr", "program_ops", "mentor", "sme"]
+    });
+    if (errorResponse || !auth) return errorResponse!;
+    const user = auth.user;
 
     await ensureMigration("student_concerns_log_table");
     await ensureMigration("mentor_concerns_log_table");
@@ -21,9 +25,26 @@ export async function GET(request: Request) {
     const collegeId = (searchParams.get("collegeId") || "").trim();
     const kamId = (searchParams.get("kamId") || "").trim();
 
-    // 1. Resolve College IDs
+    // 1. Resolve College IDs with tenant scope
     let targetCollegeIds: string[] = [];
-    if (collegeId && collegeId !== "all") {
+    if (user.role === "cm" || user.role === "mentor") {
+      if (collegeId && collegeId !== "all" && user.college_id && collegeId !== user.college_id) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
+      targetCollegeIds = user.college_id ? [user.college_id] : [];
+    } else if (user.role === "kam") {
+      if (collegeId && collegeId !== "all") {
+        const allowed = await canActOnCollege(db, user, collegeId);
+        if (!allowed) {
+          return NextResponse.json({ success: false, message: "Forbidden: outside your assigned portfolio" }, { status: 403 });
+        }
+        targetCollegeIds = [collegeId];
+      } else {
+        const kamRow = await db.get("SELECT id FROM kam_users WHERE id = ? OR LOWER(email) = ? LIMIT 1", [user.reference_id, String(user.email || "").toLowerCase()]);
+        const colleges = kamRow ? await db.all("SELECT id FROM colleges WHERE kam_id = ?", [kamRow.id]) : [];
+        targetCollegeIds = colleges.map((c: any) => c.id);
+      }
+    } else if (collegeId && collegeId !== "all") {
       targetCollegeIds = [collegeId];
     } else if (kamId) {
       const colleges = await db.all("SELECT id FROM colleges WHERE kam_id = ?", [kamId]);

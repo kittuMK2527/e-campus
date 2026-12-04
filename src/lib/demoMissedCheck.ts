@@ -1,5 +1,5 @@
 import { getDb } from "@/lib/db";
-import { getLocalDateStr } from "@/lib/localDate";
+import { getLocalDateStr, getInstitutionCurrentMinutes } from "@/lib/localDate";
 import { dispatchSystemNotification } from "@/lib/notifications";
 import { generateId } from "@/lib/id";
 
@@ -38,7 +38,7 @@ function parseSlotWindow(slot: string): { startMin: number; endMin: number } {
     const eHr = parseInt(matches[1][1], 10);
     if (!matches[0][3] && sHr >= 1 && sHr <= 6) s += 12 * 60;
     if (!matches[1][3] && eHr >= 1 && eHr <= 6) e += 12 * 60;
-    if (!matches[0][3] && matches[1][3] && matches[1][3].toUpperCase() === "PM" && sHr < 12 && sHr <= eHr) {
+    if (!matches[0][3] && matches[1][3] && matches[1][3].toUpperCase() === "PM" && sHr < 12 && eHr < 12 && sHr <= eHr) {
       if (s < 12 * 60) s += 12 * 60;
     }
     return { startMin: Math.max(0, s), endMin: Math.max(s, e) };
@@ -60,8 +60,7 @@ function parseSlotWindow(slot: string): { startMin: number; endMin: number } {
 export async function processMissedDemoSessions(customDb?: any) {
   const db = customDb || (await getDb());
   const todayStr = getLocalDateStr();
-  const now = new Date();
-  const currentMin = now.getHours() * 60 + now.getMinutes();
+  const currentMin = getInstitutionCurrentMinutes();
 
   // Find all active scheduled / confirmed sessions on or before today
   const candidateSessions = await db.all(

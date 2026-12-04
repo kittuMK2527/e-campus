@@ -132,7 +132,7 @@ export function SkillReportPanel({ collegeId, collegeName }: { collegeId: string
   const [emailRecipient, setEmailRecipient] = useState("admin@campus.edu");
   const [sendingEmail, setSendingEmail] = useState(false);
 
-  const reportQueryKey = qk.skillReport(collegeId, String(month), String(year));
+  const reportQueryKey = [...qk.skillReport(collegeId, String(month), String(year)), problemsAssigned] as const;
   const reportQuery = useQuery({
     queryKey: reportQueryKey,
     enabled: !!collegeId,

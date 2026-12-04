@@ -170,6 +170,10 @@ export async function POST(request: Request) {
       }
     }
 
+    if ((userRole === "cm" || userRole === "kam") && resolvedCollegeId && !(await canActOnCollege(db, auth!.user, resolvedCollegeId))) {
+      return NextResponse.json({ success: false, message: "Unauthorized: You can only create slots for your assigned campus." }, { status: 403 });
+    }
+
     const newId = generateId("s");
 
     const resolvedDetails = await resolveClassGroupDetails(db, cleanClassGroup);
@@ -447,6 +451,9 @@ export async function PUT(request: Request) {
     }
 
     // Enforce slot ownership & campus boundaries (BUG-04)
+    if ((userRole === "cm" || userRole === "kam") && slotToUpdate.college_id && !(await canActOnCollege(db, auth!.user, slotToUpdate.college_id))) {
+      return NextResponse.json({ success: false, message: "Unauthorized: You can only edit slots for your assigned campus." }, { status: 403 });
+    }
     if (userRole === "mentor") {
       const isOwner = slotToUpdate.mentorId === auth?.user?.reference_id || slotToUpdate.mentorId === auth?.user?.id;
       if (!isOwner) {

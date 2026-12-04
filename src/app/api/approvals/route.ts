@@ -9,11 +9,11 @@ import { dispatchSystemNotification } from "@/lib/notifications";
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["cm", "kam", "admin", "L and D", "mentor", "student", "sme", "hr", "fee_manager", "program_ops"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["cm", "kam", "admin", "L and D", "mentor", "sme", "hr", "fee_manager", "program_ops"] });
+    if (errorResponse || !auth) return errorResponse!;
+    const user = auth.user;
     const db = await getDb();
     const { searchParams } = new URL(request.url);
-    const role = searchParams.get("role");
     const userId = searchParams.get("userId");
     const collegeId = searchParams.get("collegeId");
     const moduleType = searchParams.get("moduleType");
@@ -27,15 +27,32 @@ export async function GET(request: Request) {
       params.push(moduleType);
     }
     if (status) {
-      query += " AND status = ?";
+      query += " AND current_status = ?";
       params.push(status);
     }
     if (collegeId) {
+      if (user.role !== "admin" && user.role !== "L and D" && user.role !== "program_ops") {
+        const allowed = await canActOnCollege(db, user, collegeId);
+        if (!allowed) {
+          return NextResponse.json({ success: false, error: "Unauthorized college scope" }, { status: 403 });
+        }
+      }
       query += " AND college_id = ?";
       params.push(collegeId);
+    } else if (user.role === "cm" || user.role === "mentor") {
+      if (user.college_id) {
+        query += " AND (college_id = ? OR requester_id = ? OR approver_id = ?)";
+        params.push(user.college_id, user.id, user.id);
+      } else {
+        query += " AND (requester_id = ? OR approver_id = ?)";
+        params.push(user.id, user.id);
+      }
+    } else if (user.role === "sme" || user.role === "hr" || user.role === "fee_manager") {
+      query += " AND (requester_id = ? OR approver_id = ?)";
+      params.push(user.id, user.id);
     }
     if (userId) {
-      query += " AND (requested_by = ? OR target_user_id = ?)";
+      query += " AND (requester_id = ? OR approver_id = ?)";
       params.push(userId, userId);
     }
 
@@ -45,7 +62,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: true, approvals: rows });
   } catch (error: any) {
     console.error("GET /api/approvals error:", error);
-    return NextResponse.json({ success: false, error: error?.message || "Failed to fetch approvals" }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Failed to fetch approvals" }, { status: 500 });
   }
 }
 
@@ -56,9 +73,9 @@ export async function POST(request: Request) {
     const user = auth.user;
     const db = await getDb();
     const body = await request.json();
-    const { module_type, action_type, title, description, details, target_user_id, target_user_name, college_id } = body;
+    const { module_type, request_id, action_type, title, description, remarks, college_id } = body;
 
-    if (!module_type || !action_type || !title) {
+    if (!module_type || !(request_id || action_type || title)) {
       return NextResponse.json({ success: false, error: "Missing required fields" }, { status: 400 });
     }
 
@@ -70,31 +87,31 @@ export async function POST(request: Request) {
     }
 
     const id = generateId("appr");
-    const detailsJson = details ? (typeof details === "string" ? details : JSON.stringify(details)) : null;
+    const nowIso = new Date().toISOString();
+    const resolvedRequestId = String(request_id || id);
+    const resolvedRemarks = remarks || description || title || null;
 
     await db.run(
-      `INSERT INTO approvals (id, module_type, action_type, title, description, details, requested_by, requested_by_name, target_user_id, target_user_name, college_id, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+      `INSERT INTO approvals (id, module_type, request_id, requester_id, requester_name, current_status, remarks, college_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)`,
       [
         id,
         module_type,
-        action_type,
-        title,
-        description || null,
-        detailsJson,
+        resolvedRequestId,
         user.id,
         user.name,
-        target_user_id || null,
-        target_user_name || null,
-        college_id || null
+        resolvedRemarks,
+        college_id || null,
+        nowIso,
+        nowIso
       ]
     );
 
     await dispatchSystemNotification(db, {
       roles: college_id ? ["cm"] : ["admin"],
       collegeId: college_id || undefined,
-      title: `New Approval Request: ${title}`,
-      message: `${user.name} requested approval for ${module_type}: ${action_type}.`,
+      title: `New Approval Request: ${title || module_type}`,
+      message: `${user.name} requested approval for ${module_type}${action_type ? `: ${action_type}` : ""}.`,
       link: `/admin/approvals?id=${encodeURIComponent(id)}`,
       type: "info",
       domain: "approvals",
@@ -109,7 +126,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: error.message }, { status: 409 });
     }
     console.error("POST /api/approvals error:", error);
-    return NextResponse.json({ success: false, error: error?.message || "Failed to submit approval" }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Failed to submit approval" }, { status: 500 });
   }
 }
 
@@ -140,17 +157,27 @@ export async function PATCH(request: Request) {
       }
     }
 
+    const nowIso = new Date().toISOString();
     await db.run(
       `UPDATE approvals
-       SET status = ?, decision_notes = ?, approved_by = ?, approved_by_name = ?, updated_at = CURRENT_TIMESTAMP
+       SET current_status = ?, remarks = ?, rejection_reason = ?, approver_id = ?, approver_name = ?, updated_at = ?, approved_at = ?
        WHERE id = ?`,
-      [status, decision_notes || null, user.id, user.name, id]
+      [
+        status,
+        status === "approved" ? (decision_notes || existing.remarks || null) : (existing.remarks || null),
+        status === "rejected" ? (decision_notes || null) : null,
+        user.id,
+        user.name,
+        nowIso,
+        status === "approved" ? nowIso : existing.approved_at || null,
+        id
+      ]
     );
 
     await dispatchSystemNotification(db, {
-      userIds: [existing.requested_by].filter(Boolean),
+      userIds: [existing.requester_id].filter(Boolean),
       title: `Approval Request ${status === "approved" ? "Approved" : "Rejected"}`,
-      message: `Your request “${existing.title}” was ${status} by ${user.name}.${decision_notes ? ` Note: ${decision_notes}` : ""}`,
+      message: `Your ${existing.module_type || "approval"} request was ${status} by ${user.name}.${decision_notes ? ` Note: ${decision_notes}` : ""}`,
       link: `/admin/approvals?id=${encodeURIComponent(id)}`,
       type: status === "approved" ? "success" : "warning",
       domain: "approvals",
@@ -162,7 +189,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, message: `Approval ${status} successfully` });
   } catch (error: any) {
     console.error("PATCH /api/approvals error:", error);
-    return NextResponse.json({ success: false, error: error?.message || "Failed to update approval" }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Failed to update approval" }, { status: 500 });
   }
 }
 

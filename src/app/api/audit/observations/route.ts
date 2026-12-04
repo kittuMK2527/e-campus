@@ -12,7 +12,9 @@ import { generateId } from "@/lib/id";
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
+    const { errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "L and D", "hr", "program_ops", "mentor", "sme"]
+    });
     if (errorResponse) return errorResponse;
     const { searchParams } = new URL(request.url);
     const college = (searchParams.get("college") || "").trim();

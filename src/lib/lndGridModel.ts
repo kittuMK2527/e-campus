@@ -257,8 +257,8 @@ export function computeSmeDemoBounds(smeAvailability: any[]) {
   activeDemoWindows.forEach((w: any) => {
     const s = parseSlotTimeToMinutes(w.start_time);
     const e = parseSlotTimeToMinutes(w.end_time);
-    if (s < minStart) minStart = s;
-    if (e > maxEnd) maxEnd = e;
+    if (s < 9999 && s < minStart) minStart = s;
+    if (e < 9999 && e > maxEnd) maxEnd = e;
   });
 
   if (minStart >= 9999) minStart = 540;
@@ -360,8 +360,8 @@ export function computeActiveDemoSlots(smeAvailability: any[]): string[] {
   activeWindows.forEach((w: any) => {
     const s = parseSlotTimeToMinutes(w.start_time);
     const e = parseSlotTimeToMinutes(w.end_time);
-    if (s < minStart) minStart = s;
-    if (e > maxEnd) maxEnd = e;
+    if (s < 9999 && s < minStart) minStart = s;
+    if (e < 9999 && e > maxEnd) maxEnd = e;
   });
 
   if (minStart >= 9999) minStart = 600; // 10:00 AM default

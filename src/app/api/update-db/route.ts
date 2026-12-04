@@ -72,8 +72,7 @@ async function authenticateAdmin(request: NextRequest): Promise<boolean> {
 
   // Fallback to session check
   const { auth, errorResponse } = await requireAuth(request, {
-    allowedRoles: ["admin"],
-    checkCsrf: false
+    allowedRoles: ["admin"]
   });
 
   return !errorResponse && !!auth?.user && auth.user.role === "admin";

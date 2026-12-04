@@ -14,7 +14,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const group = searchParams.get("group");
 
-    const allSmes = await db.all("SELECT * FROM sme_users ORDER BY name ASC");
+    const rawSmes = await db.all("SELECT * FROM sme_users ORDER BY name ASC");
+    const allSmes = rawSmes.map(({ password: _password, ...safe }: any) => safe);
 
     if (group) {
       const cleanGroup = group.toLowerCase().trim();

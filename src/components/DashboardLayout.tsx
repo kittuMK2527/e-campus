@@ -235,10 +235,11 @@ export function DashboardLayout({ children, requiredRole, hideFloatingFeedback =
         });
 
         // Trigger welcome OS notification
+        const scheduleLink = currentRole ? `/${currentRole === "L and D" ? "l-and-d" : currentRole}/schedule` : "/";
         const systemNotifSent = await sendDeviceSystemNotification({
           title: "Notifications Active!",
           message: "You will now receive instant alerts from FACE Prep E-Campus on this device.",
-          link: "/schedule",
+          link: scheduleLink,
           tag: "fp_welcome_device_push",
         });
 

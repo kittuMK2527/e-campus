@@ -113,19 +113,32 @@ function extractUsernameFromUrl(url: string | null | undefined): string {
 }
 
 export async function GET(req: NextRequest) {
-  const { errorResponse } = await requireAuth(req);
-  if (errorResponse) return errorResponse;
+  const { auth, errorResponse } = await requireAuth(req);
+  if (errorResponse || !auth) return errorResponse!;
+  const user = auth.user;
   try {
     const { searchParams } = req.nextUrl;
-    const studentId = searchParams.get("studentId") || "";
+    let studentId = searchParams.get("studentId") || "";
     let registerNumber = searchParams.get("registerNumber") || "";
     let email = searchParams.get("email") || "";
     let name = searchParams.get("name") || "";
-    const collegeId = searchParams.get("collegeId") || "";
+    let collegeId = searchParams.get("collegeId") || "";
     let collegeName = searchParams.get("collegeName") || "";
     let leetcodeUrl = searchParams.get("leetcodeUrl") || "";
     let hackerrankUrl = searchParams.get("hackerrankUrl") || "";
     const isBatchMode = searchParams.get("batch") === "true";
+
+    if (user.role === "student") {
+      if (isBatchMode) {
+        return NextResponse.json({ success: false, message: "Forbidden: students cannot run batch coding-stats queries" }, { status: 403 });
+      }
+      const ownId = user.reference_id || user.id;
+      if (studentId && studentId !== ownId && studentId !== user.id) {
+        return NextResponse.json({ success: false, message: "Forbidden: cannot query other students" }, { status: 403 });
+      }
+      studentId = ownId;
+      collegeId = user.college_id || "";
+    }
 
     // If studentId provided, fetch fresh student details from local DB
     if (studentId) {

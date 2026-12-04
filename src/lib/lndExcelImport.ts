@@ -303,19 +303,20 @@ export async function parseLndDemoWorkbook(binary: unknown, ctx: LndImportContex
         }
       }
 
-      // Match Mentor (with stripped department / college brackets & fuzzy match)
+      // Match Mentor (exact first, then stripped department / bracket substring fallback)
       const cleanMentorName = rawMentor.replace(/\s*\([^)]*\)/g, "").trim().toLowerCase();
       let matchedMentor = cleanMentorName ? mentors.find(m => {
         const mName = (m.name || "").toLowerCase().trim();
         const mEmail = (m.email || "").toLowerCase().trim();
         const mId = (m.id || "").toLowerCase().trim();
-        if (mName === cleanMentorName || mEmail === cleanMentorName || mId === cleanMentorName) return true;
-        if (cleanMentorName.includes(mName) || mName.includes(cleanMentorName)) return true;
-        return false;
+        return mName === cleanMentorName || mEmail === cleanMentorName || mId === cleanMentorName;
       }) : undefined;
 
-      if (!matchedMentor && rawMentor) {
-        matchedMentor = mentors.find(m => m.name.toLowerCase().includes(cleanMentorName));
+      if (!matchedMentor && cleanMentorName) {
+        matchedMentor = mentors.find(m => {
+          const mName = (m.name || "").toLowerCase().trim();
+          return Boolean(mName) && (cleanMentorName.includes(mName) || mName.includes(cleanMentorName));
+        });
       }
 
       if (!matchedMentor) {
@@ -325,18 +326,20 @@ export async function parseLndDemoWorkbook(binary: unknown, ctx: LndImportContex
       const mentorCollege = matchedMentor ? colleges.find(c => c.id === matchedMentor.college_id) : null;
       const collegeName = mentorCollege?.name || rawCollege || currentCollegeName || "College";
 
-      // Match SME (with stripped department / bracket info e.g. "Vidhya (CS)" -> "Vidhya")
+      // Match SME (exact first, then stripped department / bracket substring fallback)
       const cleanSmeName = rawSme.replace(/\s*\([^)]*\)/g, "").trim().toLowerCase();
       let matchedSme = cleanSmeName ? smes.find(s => {
         const sName = (s.name || "").toLowerCase().trim();
         const sEmail = (s.email || "").toLowerCase().trim();
         const sId = (s.id || "").toLowerCase().trim();
-        return sName === cleanSmeName || sEmail === cleanSmeName || sId === cleanSmeName ||
-               cleanSmeName.includes(sName) || sName.includes(cleanSmeName);
+        return sName === cleanSmeName || sEmail === cleanSmeName || sId === cleanSmeName;
       }) : undefined;
 
       if (!matchedSme && cleanSmeName) {
-        matchedSme = smes.find(s => (s.name || "").toLowerCase().includes(cleanSmeName) || cleanSmeName.includes((s.name || "").toLowerCase()));
+        matchedSme = smes.find(s => {
+          const sName = (s.name || "").toLowerCase().trim();
+          return Boolean(sName) && (sName.includes(cleanSmeName) || cleanSmeName.includes(sName));
+        });
       }
 
       // Normalize subject against official Admin-created Subject Groups
@@ -397,6 +400,8 @@ export async function parseLndDemoWorkbook(binary: unknown, ctx: LndImportContex
           conflictReasons.push(`Mentor ${matchedMentor.name} is teaching: ${slotEval.label} (${slotEval.details})`);
         } else if (slotEval.status === "demo") {
           conflictReasons.push(`Mentor ${matchedMentor.name} already has L&D session: ${slotEval.label}`);
+        } else if (slotEval.status === "preview") {
+          conflictReasons.push(`Mentor ${matchedMentor.name} already has a scheduled session in this import: ${slotEval.label}`);
         }
 
         if (matchedSme) {

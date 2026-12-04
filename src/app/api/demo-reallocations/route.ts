@@ -611,7 +611,9 @@ export async function POST(request: Request) {
     if (action === "resolve" || action === "swap_mentor" || action === "reallocate_sme" || action === "swap_sme_sessions") {
       await requireRole(request, "admin", "L and D", "head_sme");
     } else if (action === "propose" || action === "escalate_lnd") {
-      await requireSession(request);
+      await requireRole(request, "mentor", "sme", "head_sme", "L and D", "admin");
+    } else {
+      await requireRole(request, "admin", "L and D", "head_sme");
     }
 
     // ── ESCALATE_LND: Mentor or SME requests help from L&D ───────────────

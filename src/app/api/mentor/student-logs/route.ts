@@ -8,22 +8,40 @@ import { requireAuth } from "@/lib/authGuard";
 import { ensureMigration } from "@/lib/migrations";
 import { generateId } from "@/lib/id";
 import { getInstitutionDateStr } from "@/lib/localDate";
+import { canActOnCollege } from "@/lib/requestScope";
 
 // GET /api/mentor/student-logs?mentorId=...&studentId=...&collegeId=...&category=...
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "L and D", "hr", "program_ops", "mentor", "sme", "student"]
+    });
+    if (errorResponse || !auth) return errorResponse!;
+    const user = auth.user;
 
     await ensureMigration("student_concerns_log_table");
     const db = await getDb();
 
     const { searchParams } = new URL(request.url);
     const mentorId = (searchParams.get("mentorId") || "").trim();
-    const studentId = (searchParams.get("studentId") || "").trim();
-    const collegeId = (searchParams.get("collegeId") || "").trim();
+    let studentId = (searchParams.get("studentId") || "").trim();
+    let collegeId = (searchParams.get("collegeId") || "").trim();
     const classGroup = (searchParams.get("classGroup") || "").trim();
     const category = (searchParams.get("category") || "").trim();
+
+    if (user.role === "student") {
+      studentId = user.reference_id || user.id;
+    } else if ((user.role === "cm" || user.role === "mentor") && user.college_id) {
+      if (collegeId && collegeId !== "all" && collegeId !== user.college_id) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
+      collegeId = user.college_id;
+    } else if (user.role === "kam" && collegeId && collegeId !== "all") {
+      const allowed = await canActOnCollege(db, user, collegeId);
+      if (!allowed) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your assigned portfolio" }, { status: 403 });
+      }
+    }
 
     let sql = `
       SELECT id, college_id, mentor_id, mentor_name, student_id, student_name,
@@ -68,7 +86,7 @@ export async function GET(request: Request) {
 // POST /api/mentor/student-logs
 export async function POST(request: Request) {
   try {
-    const { auth, errorResponse } = await requireAuth(request, { checkCsrf: false, allowedRoles: ["mentor", "cm", "kam", "admin"] });
+    const { auth, errorResponse } = await requireAuth(request, { checkCsrf: true, allowedRoles: ["mentor", "cm", "kam", "admin"] });
     if (errorResponse) return errorResponse;
 
     await ensureMigration("student_concerns_log_table");
@@ -176,7 +194,7 @@ export async function POST(request: Request) {
 // PUT /api/mentor/student-logs
 export async function PUT(request: Request) {
   try {
-    const { auth, errorResponse } = await requireAuth(request, { checkCsrf: false, allowedRoles: ["cm", "kam", "admin", "mentor"] });
+    const { auth, errorResponse } = await requireAuth(request, { checkCsrf: true, allowedRoles: ["cm", "kam", "admin", "mentor"] });
     if (errorResponse) return errorResponse;
 
     await ensureMigration("student_concerns_log_table");
@@ -192,6 +210,12 @@ export async function PUT(request: Request) {
     const existing = await db.get("SELECT * FROM student_concerns_log WHERE id = ?", [id]);
     if (!existing) {
       return NextResponse.json({ success: false, message: "Student log not found" }, { status: 404 });
+    }
+    if (existing.college_id && auth?.user) {
+      const allowed = await canActOnCollege(db, auth.user, existing.college_id);
+      if (!allowed) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
     }
 
     const updatedTitle = title !== undefined ? title.trim() : existing.title;
@@ -254,7 +278,7 @@ export async function PUT(request: Request) {
 // DELETE /api/mentor/student-logs?id=...
 export async function DELETE(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { checkCsrf: false, allowedRoles: ["mentor", "cm", "kam", "admin"] });
+    const { auth, errorResponse } = await requireAuth(request, { checkCsrf: true, allowedRoles: ["mentor", "cm", "kam", "admin"] });
     if (errorResponse) return errorResponse;
 
     const db = await getDb();
@@ -263,6 +287,14 @@ export async function DELETE(request: Request) {
 
     if (!id) {
       return NextResponse.json({ success: false, message: "id is required" }, { status: 400 });
+    }
+
+    const existing = await db.get("SELECT college_id FROM student_concerns_log WHERE id = ?", [id]);
+    if (existing?.college_id && auth?.user) {
+      const allowed = await canActOnCollege(db, auth.user, existing.college_id);
+      if (!allowed) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
     }
 
     await db.run("DELETE FROM student_concerns_log WHERE id = ?", [id]);

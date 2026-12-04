@@ -91,7 +91,7 @@ export function daySortKey(day?: string): number {
 }
 
 export function slotTimeToMinutes(time?: string): number {
-  const match = /(\d{1,2}):(\d{2})\s*(AM|PM)?/i.exec(String(time || ""));
+  const match = /(\d{1,2})[:.](\d{2})\s*(AM|PM)?/i.exec(String(time || ""));
   if (!match) return Number.MAX_SAFE_INTEGER;
 
   let hours = Number(match[1]) % 24;

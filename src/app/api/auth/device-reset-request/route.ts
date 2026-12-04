@@ -2,9 +2,13 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { generateId } from "@/lib/id";
 import { dispatchSystemNotification } from "@/lib/notifications";
+import { requireAuth } from "@/lib/authGuard";
 
 export async function POST(request: Request) {
   try {
+    const { auth, errorResponse } = await requireAuth(request);
+    if (errorResponse || !auth) return errorResponse!;
+
     const body = await request.json().catch(() => ({}));
     const { userId, email, deviceType = "desktop", reason = "New device setup" } = body;
 
@@ -27,6 +31,13 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, message: "User account not found." },
         { status: 404 }
+      );
+    }
+
+    if (auth.user.role !== "admin" && user.id !== auth.user.id) {
+      return NextResponse.json(
+        { success: false, message: "Forbidden: You can only request a device reset for your own account." },
+        { status: 403 }
       );
     }
 

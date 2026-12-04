@@ -779,7 +779,7 @@ export async function seedDatabase() {
   const allSmes = await db.all("SELECT id FROM sme_users");
   for (const s of allSmes) {
     const existing = await db.get("SELECT COUNT(*) as count FROM sme_availability WHERE sme_id = ?", s.id);
-    if (!existing || existing.count === 0) {
+    if (!existing || Number(existing.count) === 0) {
       for (const d of weekDays) {
         await db.run(
           "INSERT OR IGNORE INTO sme_availability (id, sme_id, day_of_week, start_time, end_time, is_active) VALUES (?, ?, ?, ?, ?, 1)",

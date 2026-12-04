@@ -6,7 +6,7 @@ import { NotificationsView } from "@/components/NotificationsView";
 
 export default function CmNotificationsPage() {
   const { currentCAM, currentUser } = useApp();
-  const effectiveUserId = currentCAM?.id || currentUser?.reference_id || currentUser?.id || "cm_user";
+  const effectiveUserId = currentCAM?.id || currentUser?.reference_id || currentUser?.id || "";
 
   return (
     <DashboardLayout requiredRole="cm">

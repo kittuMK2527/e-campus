@@ -346,7 +346,7 @@ export async function POST(request: Request) {
   try {
     const { errorResponse } = await requireAuth(request, { 
       allowedRoles: ["mentor", "sme", "L and D", "cm", "kam", "admin"],
-      checkCsrf: false
+      checkCsrf: true
     });
     if (errorResponse) return errorResponse;
     const db = await getDb();
@@ -539,7 +539,7 @@ export async function PATCH(request: Request) {
   try {
     const { auth, errorResponse } = await requireAuth(request, { 
       allowedRoles: ["cm", "kam", "admin", "L and D", "mentor", "sme"],
-      checkCsrf: false
+      checkCsrf: true
     });
     if (errorResponse) return errorResponse;
     const db = await getDb();
@@ -671,7 +671,7 @@ export async function DELETE(request: Request) {
   try {
     const { auth, errorResponse } = await requireAuth(request, { 
       allowedRoles: ["admin", "cm", "kam", "L and D", "mentor", "sme"],
-      checkCsrf: false
+      checkCsrf: true
     });
     if (errorResponse) return errorResponse;
     const db = await getDb();
@@ -681,9 +681,9 @@ export async function DELETE(request: Request) {
 
     if (clearAll) {
       const actorRole = auth?.user?.role;
-      if (!["admin", "cm", "kam", "L and D"].includes(actorRole || "")) {
+      if (!["admin", "L and D"].includes(actorRole || "")) {
         return NextResponse.json(
-          { success: false, message: "Forbidden: Only coordinators and administrators can clear all interview records." },
+          { success: false, message: "Forbidden: Only administrators and L&D can clear all interview records." },
           { status: 403 }
         );
       }
@@ -700,6 +700,16 @@ export async function DELETE(request: Request) {
 
     if (!id) {
       return NextResponse.json({ success: false, message: "Missing interview id" }, { status: 400 });
+    }
+
+    const existing = await db.get("SELECT id, college_id FROM student_interviews WHERE id = ?", [id]);
+    if (existing && auth?.user && !["admin", "L and D"].includes(auth.user.role)) {
+      if (auth.user.role === "cm" && auth.user.college_id && existing.college_id && existing.college_id !== auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
+      if (auth.user.role === "mentor" || auth.user.role === "sme") {
+        return NextResponse.json({ success: false, message: "Forbidden: insufficient role to delete interview" }, { status: 403 });
+      }
     }
 
     await db.transaction(async (tx) => {

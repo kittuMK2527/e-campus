@@ -5,6 +5,8 @@ import { getDb, resolveClassGroupDetails, syncMentorSubjectsAndClasses } from "@
 import { requireAuth } from "@/lib/authGuard";
 import { generateId } from "@/lib/id";
 import { canActOnCollege, isUnscopedRole, actorRoleLabel } from "@/lib/requestScope";
+import { isTimeSlotOverlap } from "@/lib/utils";
+import { cacheDel } from "@/lib/simpleCache";
 
 const INSERT_CHUNK = 200;
 
@@ -128,19 +130,12 @@ export async function POST(request: Request) {
     // Room and class collisions are per shift, but a mentor cannot be in two rooms at
     // the same clock time regardless of shift label — the single-slot POST enforces
     // exactly that "across any shift" rule, so bulk matches it here.
-    const byStamp = new Map<string, any[]>();
-    const byDayTime = new Map<string, any[]>();
-    const stampKey = (day: any, time: any, shift: any) => `${day}|${time}|${shift}`;
-    const dayTimeKey = (day: any, time: any) => `${day}|${time}`;
+    const byDay = new Map<string, any[]>();
     const indexSlot = (row: any) => {
-      const k = stampKey(row.day, row.time, row.shift);
-      const list = byStamp.get(k);
+      const d = String(row.day || "");
+      const list = byDay.get(d);
       if (list) list.push(row);
-      else byStamp.set(k, [row]);
-      const dt = dayTimeKey(row.day, row.time);
-      const dtList = byDayTime.get(dt);
-      if (dtList) dtList.push(row);
-      else byDayTime.set(dt, [row]);
+      else byDay.set(d, [row]);
     };
     for (const s of existingSlices[0]) {
       if (!ownSlotIds.has(String(s.id))) indexSlot(s);
@@ -175,11 +170,11 @@ export async function POST(request: Request) {
         }
       }
 
-      const sameStamp = byStamp.get(stampKey(day, time, activeShift)) || [];
-      // Mentor collisions are not college-scoped, and they ignore the shift label.
-      const sameCollege = sameStamp.filter((s) => (s.college_id ?? null) === targetCollegeId);
+      const sameDay = byDay.get(String(day || "")) || [];
+      const overlappingDay = sameDay.filter((s) => isTimeSlotOverlap(s.time, time));
+      const sameCollege = overlappingDay.filter((s) => (s.college_id ?? null) === targetCollegeId && (s.shift || "general") === activeShift);
 
-      if ((byDayTime.get(dayTimeKey(day, time)) || []).some((s) => s.mentorId === mentorId)) {
+      if (overlappingDay.some((s) => s.mentorId === mentorId)) {
         skipped.push({ day, time, course, reason: "mentor already teaching at this time" });
         continue;
       }
@@ -198,6 +193,7 @@ export async function POST(request: Request) {
         const cg = s.classGroup || s.classgroup;
         return cg && String(cg).toLowerCase() === cgLower;
       });
+
       if (classCollision) {
         skipped.push({ day, time, course, reason: "class already has a period at this time" });
         continue;
@@ -289,6 +285,8 @@ export async function POST(request: Request) {
           new Date().toISOString()
         );
       });
+
+      cacheDel("slots:");
 
       const synced = new Set<string>();
       for (const s of validSlotsToInsert) {
