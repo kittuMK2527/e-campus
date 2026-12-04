@@ -102,7 +102,11 @@ export async function POST(request: Request) {
     }
 
     if (auth!.user.role !== "admin") {
-      return NextResponse.json({ success: false, message: "Only admins can send a custom notification." }, { status: 403 });
+      if (auth!.user.role === "cm" && college_id && (await canActOnCollege(db, auth!.user, college_id))) {
+        // CM may dispatch custom notifications (e.g., missed-attendance alerts) for their own campus
+      } else {
+        return NextResponse.json({ success: false, message: "Only admins can send a custom notification." }, { status: 403 });
+      }
     }
 
     if (!user_id || !title || !message) {

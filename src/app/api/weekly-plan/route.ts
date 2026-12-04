@@ -46,8 +46,12 @@ export async function GET(request: Request) {
       params.push(mentorId);
     }
     if (weekNumber && weekNumber !== "all") {
+      const parsedWeek = parseInt(weekNumber, 10);
+      if (!Number.isFinite(parsedWeek)) {
+        return NextResponse.json({ success: false, error: "Invalid weekNumber parameter." }, { status: 400 });
+      }
       query += " AND week_number = ?";
-      params.push(parseInt(weekNumber, 10));
+      params.push(parsedWeek);
     }
     if (classGroup && classGroup !== "all") {
       query += " AND LOWER(TRIM(class_group)) = LOWER(TRIM(?))";

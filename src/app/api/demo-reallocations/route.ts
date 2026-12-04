@@ -1268,8 +1268,8 @@ export async function POST(request: Request) {
 
       const mentorRec = await db.get("SELECT college_id FROM mentors WHERE id = ?", [req.mentor_id]).catch(() => null);
       const appCollegeId = mentorRec?.college_id || null;
-      const appCollege = appCollegeId ? await db.get("SELECT is_saturday_working, working_days FROM colleges WHERE id = ?", [appCollegeId]).catch(() => null) : null;
-      if (targetWeekday === "Saturday" && appCollege && (appCollege.is_saturday_working === 0 || appCollege.working_days === 5)) {
+      const appCollege = appCollegeId ? await db.get("SELECT working_days FROM colleges WHERE id = ?", [appCollegeId]).catch(() => null) : null;
+      if (targetWeekday === "Saturday" && appCollege && Number(appCollege.working_days ?? 5) < 6) {
         return NextResponse.json({ success: false, message: "Cannot approve: campus is closed on Saturday." }, { status: 409 });
       }
       const targetCfg = await db.get("SELECT day_type, day_order FROM campus_daily_configs WHERE dateStr = ? AND (college_id = ? OR college_id IS NULL) LIMIT 1", [targetDate, appCollegeId]).catch(() => null);

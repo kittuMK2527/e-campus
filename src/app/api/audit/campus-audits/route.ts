@@ -37,14 +37,22 @@ const noCacheHeaders = {
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "hr", "L and D"]
+    });
+    if (errorResponse || !auth) return errorResponse!;
     await ensureMigration("campus_audits_tables");
     const db = await getDb();
 
     const { searchParams } = new URL(request.url);
-    const collegeId = (searchParams.get("collegeId") || "").trim();
+    let collegeId = (searchParams.get("collegeId") || "").trim();
     const collegeName = (searchParams.get("collegeName") || "").trim();
+    if (auth.user.role === "cm") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus linked to this account" }, { status: 403 });
+      }
+      collegeId = auth.user.college_id;
+    }
 
     // 1. Colleges with their assigned KAM, 2. incoming peer reviews for this campus,
     // 3. audits this campus submitted. All three key only off the query string, so they

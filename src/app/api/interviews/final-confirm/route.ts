@@ -66,16 +66,24 @@ export async function POST(request: Request) {
       // 1. Allocations and the cohort roster are independent, so they share one round
       // trip. A failed roster slice must not fall through to the fallback below — that
       // would build the session from the wrong students.
+      const colId = interview.college_id || null;
       const confirmFailures: QueryFailure[] = [];
       const [allocations, enrolledRows] = await db.multiQuery(
         [
           { sql: "SELECT * FROM interview_allocations WHERE interview_id = ? ORDER BY start_time ASC", params: [interview_id] },
-          {
-            sql: `SELECT id, name, email FROM students 
-                  WHERE (LOWER(TRIM(classGroup)) = LOWER(TRIM(?)) OR LOWER(TRIM(department)) = LOWER(TRIM(?)) OR classGroup LIKE ? OR department LIKE ?)
-                  ORDER BY id ASC`,
-            params: [cleanCG, cleanCG, `%${cleanCG}%`, `%${cleanCG}%`],
-          },
+          colId && cleanCG
+            ? {
+                sql: `SELECT id, name, email FROM students 
+                      WHERE college_id = ? AND (LOWER(TRIM(classGroup)) = LOWER(TRIM(?)) OR LOWER(TRIM(department)) = LOWER(TRIM(?)) OR classGroup LIKE ? OR department LIKE ?)
+                      ORDER BY id ASC`,
+                params: [colId, cleanCG, cleanCG, `%${cleanCG}%`, `%${cleanCG}%`],
+              }
+            : colId
+            ? {
+                sql: `SELECT id, name, email FROM students WHERE college_id = ? ORDER BY id ASC LIMIT 50`,
+                params: [colId],
+              }
+            : { sql: "SELECT 1 WHERE 1=0", params: [] },
         ],
         confirmFailures
       );
@@ -84,18 +92,11 @@ export async function POST(request: Request) {
       }
 
       let enrolledStudents = enrolledRows;
-      if (enrolledStudents.length === 0) {
-        const colId = interview.college_id || null;
-        if (colId) {
-          enrolledStudents = await db.all(
-            `SELECT id, name, email FROM students WHERE college_id = ? ORDER BY id ASC LIMIT 50`,
-            [colId]
-          );
-        } else {
-          enrolledStudents = await db.all(
-            `SELECT id, name, email FROM students ORDER BY id ASC LIMIT 50`
-          );
-        }
+      if (enrolledStudents.length === 0 && colId) {
+        enrolledStudents = await db.all(
+          `SELECT id, name, email FROM students WHERE college_id = ? ORDER BY id ASC LIMIT 50`,
+          [colId]
+        );
       }
 
       // 2. Conference room — use existing link if valid, otherwise try to create one via GAS

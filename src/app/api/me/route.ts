@@ -83,11 +83,11 @@ export async function GET(request: Request) {
           ).catch(() => []);
 
           const courseRows = await db.all(
-            `SELECT id, 'All Years' as year, name as department, name as classGroup, updated_at
+            `SELECT id, 'All Years' as year, name as department, name as classGroup
              FROM courses
              WHERE incharge_mentor_id = ? AND college_id = ?
              UNION
-             SELECT id, 'All Years' as year, name as department, name as classGroup, updated_at
+             SELECT id, 'All Years' as year, name as department, name as classGroup
              FROM departments
              WHERE incharge_mentor_id = ? AND college_id = ?`,
             profile.id,

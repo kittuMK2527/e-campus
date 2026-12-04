@@ -69,18 +69,23 @@ export async function GET(request: Request) {
     const dateStr = searchParams.get("dateStr");
     const studentId = searchParams.get("studentId");
     const collegeId = searchParams.get("college_id") || searchParams.get("collegeId");
+    const department = searchParams.get("department");
+    const classGroup = searchParams.get("classGroup");
     const startDate = searchParams.get("startDate");
     const endDate = searchParams.get("endDate");
 
-    // ── 0. Campus-wide bulk fetch for CAM monitoring tab ──────────────────
-    // GET /api/attendance?college_id=xxx[&startDate=YYYY-MM-DD&endDate=YYYY-MM-DD]
-    if (collegeId && !slotId && !studentId) {
+    // ── 0. Campus-wide bulk fetch for CAM monitoring & Admin Clear Attendance ─
+    // GET /api/attendance?college_id=xxx[&startDate=YYYY-MM-DD&endDate=YYYY-MM-DD&department=...&classGroup=...]
+    if ((collegeId || (startDate && endDate)) && !slotId && !studentId) {
       let sql = `
         SELECT sa.id, sa.studentId, sa.slotId, sa.dateStr, sa.status, sa.type, sa.mode
         FROM student_attendance sa
         JOIN students st ON sa.studentId = st.id
-        WHERE st.college_id = ?`;
-      const args: any[] = [collegeId];
+        WHERE 1=1`;
+      const args: any[] = [];
+      if (collegeId && collegeId !== "all") { sql += " AND st.college_id = ?"; args.push(collegeId); }
+      if (department && department !== "all") { sql += " AND LOWER(TRIM(st.department)) = LOWER(TRIM(?))"; args.push(department); }
+      if (classGroup && classGroup !== "all") { sql += " AND LOWER(TRIM(st.classGroup)) = LOWER(TRIM(?))"; args.push(classGroup); }
       if (startDate) { sql += " AND sa.dateStr >= ?"; args.push(startDate); }
       if (endDate) { sql += " AND sa.dateStr <= ?"; args.push(endDate); }
       // Default 60-day window if no date params given — prevents unbounded full-table scan

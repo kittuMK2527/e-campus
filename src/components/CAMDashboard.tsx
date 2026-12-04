@@ -10396,17 +10396,21 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
 
       // Also dispatch In-App Notification to the faculty
       if (item.mentor.id) {
-        await fetch("/api/notifications", {
+        const notifRes = await fetch("/api/notifications", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             user_id: item.mentor.id,
+            college_id: item.slot.college_id,
             title: `Action Required: Attendance Not Marked (${item.dateStr})`,
             message: `Student attendance logs are missing for ${item.slot.course || "your class"} on ${item.dateStr} (${item.slot.time || "Scheduled Session"}). Please submit logs immediately.`,
             type: "warning",
             link: `/mentor/attendance?date=${item.dateStr}`
           })
-        }).catch(() => { });
+        }).catch(() => null);
+        if (notifRes && !notifRes.ok) {
+          console.warn("In-app notification dispatch failed:", notifRes.status);
+        }
       }
 
       const json = await res.json();

@@ -9,12 +9,20 @@ import { parseLocalDate, getLocalDateStr } from "@/lib/localDate";
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "mentor"]
+    });
+    if (errorResponse || !auth) return errorResponse!;
     const db = await getDb();
 
     const { searchParams } = new URL(request.url);
-    const collegeId = (searchParams.get("collegeId") || "").trim();
+    let collegeId = (searchParams.get("collegeId") || "").trim();
+    if ((auth.user.role === "cm" || auth.user.role === "mentor") && auth.user.college_id) {
+      if (collegeId && collegeId !== auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
+      collegeId = auth.user.college_id;
+    }
     const mentorId = (searchParams.get("mentorId") || "").trim();
     const mentorName = (searchParams.get("mentorName") || "").trim();
     const dateStr = (searchParams.get("dateStr") || getLocalDateStr()).trim();

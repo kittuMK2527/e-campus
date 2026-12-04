@@ -96,10 +96,18 @@ export function formatGCalDateTime(dateStr: string, timeStr?: string, endTimeStr
   }
 
   const pad = (n: number) => String(n).padStart(2, "0");
-  const ymd = cleanDate.replace(/-/g, "");
+  const startYmd = cleanDate.replace(/-/g, "");
+  let endYmd = startYmd;
+  if (end.hour >= 24) {
+    const extraDays = Math.floor(end.hour / 24);
+    end.hour = end.hour % 24;
+    const [y, mo, d] = cleanDate.split("-").map(Number);
+    const dt = new Date(Date.UTC(y, (mo || 1) - 1, (d || 1) + extraDays));
+    endYmd = `${dt.getUTCFullYear()}${pad(dt.getUTCMonth() + 1)}${pad(dt.getUTCDate())}`;
+  }
 
-  const startISO = `${ymd}T${pad(start.hour)}${pad(start.minute)}00`;
-  const endISO = `${ymd}T${pad(end.hour)}${pad(end.minute)}00`;
+  const startISO = `${startYmd}T${pad(start.hour)}${pad(start.minute)}00`;
+  const endISO = `${endYmd}T${pad(end.hour)}${pad(end.minute)}00`;
 
   return { startISO, endISO };
 }
@@ -234,5 +242,5 @@ export function generateStudentGCalUrl(options: {
   const attendeesList = [studentEmail].filter(Boolean).join(",");
   const locationParam = gmeetLink ? `&location=${encodeURIComponent(gmeetLink)}` : "";
 
-  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${startISO}/${endISO}&details=${encodeURIComponent(description)}${locationParam}${attendeesList ? `&add=${encodeURIComponent(attendeesList)}` : ""}`;
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(title)}&dates=${startISO}/${endISO}&ctz=Asia/Kolkata&details=${encodeURIComponent(description)}${locationParam}${attendeesList ? `&add=${encodeURIComponent(attendeesList)}` : ""}`;
 }

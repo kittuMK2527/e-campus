@@ -1522,3 +1522,31 @@ ALTER TABLE student_fees ADD CONSTRAINT student_fees_student_id_fkey FOREIGN KEY
 ALTER TABLE student_tracker DROP CONSTRAINT IF EXISTS student_tracker_student_id_fkey;
 ALTER TABLE student_tracker ADD CONSTRAINT student_tracker_student_id_fkey FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE ON UPDATE CASCADE;
 
+-- ── Push Subscriptions & Semester Dates ────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id VARCHAR(255) PRIMARY KEY,
+    user_id VARCHAR(255) NOT NULL,
+    endpoint TEXT UNIQUE NOT NULL,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    user_agent TEXT,
+    college_id VARCHAR(255),
+    role VARCHAR(100),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS semester_dates (
+    id VARCHAR(255) PRIMARY KEY,
+    college_id VARCHAR(255) NOT NULL,
+    course_id VARCHAR(255) NOT NULL,
+    semester INTEGER NOT NULL,
+    academic_year VARCHAR(50) NOT NULL,
+    start_date VARCHAR(50) NOT NULL,
+    end_date VARCHAR(50) NOT NULL,
+    updated_at VARCHAR(100),
+    UNIQUE (college_id, course_id, semester, academic_year)
+);
+
+ALTER TABLE sme_users ADD COLUMN IF NOT EXISTS google_meet_link TEXT;
+

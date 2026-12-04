@@ -366,8 +366,8 @@ async function readCache(db: any, collegeName: string): Promise<any[]> {
 // ── Handler ──────────────────────────────────────────────────────────────────
 
 export async function GET(request: Request) {
-  const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm"] });
-  if (errorResponse) return errorResponse;
+  const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm"] });
+  if (errorResponse || !auth) return errorResponse!;
   try {
     const { searchParams } = new URL(request.url);
     const collegeName = (searchParams.get("college") || "").trim();
@@ -375,6 +375,14 @@ export async function GET(request: Request) {
     const mode = searchParams.get("mode") || "summary"; // summary | trend
     if (!collegeName) {
       return NextResponse.json({ success: false, message: "Missing ?college=" }, { status: 400 });
+    }
+    if (auth.user.role === "cm") {
+      const { getDb } = await import("@/lib/db");
+      const db = await getDb();
+      const ownCol = auth.user.college_id ? await db.get("SELECT name FROM colleges WHERE id = ?", [auth.user.college_id]).catch(() => null) : null;
+      if (!ownCol?.name || (!normCollegeName(ownCol.name).includes(normCollegeName(collegeName)) && !normCollegeName(collegeName).includes(normCollegeName(ownCol.name)))) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
     }
 
     // ── Trend points from dedicated workbook ──────────────────────────────────

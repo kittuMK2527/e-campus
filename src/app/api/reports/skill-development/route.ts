@@ -289,10 +289,11 @@ async function fetchSupabaseMonthlyWorkflow(collegeId: string, month: number, ye
   const lastDay = String(new Date(ymYear, ymMonth, 0).getDate()).padStart(2, "0");
   const monthEnd = `${ym}-${lastDay}`;
 
+  const snapsTable = process.env.CLASSROOM_SNAPS_TABLE || "classroom_snaps";
   try {
     const [raRes, csRes, tkRes, dlRes] = await Promise.all([
       fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/report_approvals?college=ilike.*${encCname}*&report_month=eq.${ym}&limit=1`, { headers }).catch(() => null),
-      fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/ecampus_classroom_snaps?college=ilike.*${encCname}*&observation_date=gte.${ym}-01&observation_date=lte.${monthEnd}&select=id,overall_rating,satisfaction_status`, { headers }).catch(() => null),
+      fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/${snapsTable}?college=ilike.*${encCname}*&observation_date=gte.${ym}-01&observation_date=lte.${monthEnd}&select=id,overall_rating,satisfaction_status`, { headers }).catch(() => null),
       fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/tickets?college=ilike.*${encCname}*&created_at=gte.${ym}-01T00:00:00Z&created_at=lte.${monthEnd}T23:59:59Z&select=id,status`, { headers }).catch(() => null),
       fetchWithTimeout(`${SUPABASE_REST_URL}/rest/v1/daily_logs?college=ilike.*${encCname}*&log_date=gte.${ym}-01&log_date=lte.${monthEnd}&order=log_date.desc,created_at.desc&select=id,log_date,manager_name,category,call_type,activity,progress_notes,reviewed,reviewed_by,reviewed_at`, { headers }).catch(() => null)
     ]);
@@ -366,16 +367,27 @@ async function fetchSupabaseMonthlyWorkflow(collegeId: string, month: number, ye
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam", "mentor"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam", "mentor"] });
+    if (errorResponse || !auth) return errorResponse!;
     const { searchParams } = new URL(request.url);
-    const collegeId = searchParams.get("collegeId") || "";
+    const rawCollegeId = (searchParams.get("collegeId") || "").trim();
+    const collegeId = rawCollegeId.replace(/[^a-zA-Z0-9_-]/g, "");
     const month = parseInt(searchParams.get("month") || String(new Date().getMonth()), 10);
     const year = parseInt(searchParams.get("year") || String(new Date().getFullYear()), 10);
     const problemsAssigned = parseInt(searchParams.get("problemsAssigned") || "20", 10);
 
-    if (!collegeId) {
-      return NextResponse.json({ success: false, message: "Missing collegeId" }, { status: 400 });
+    if (!collegeId || collegeId !== rawCollegeId) {
+      return NextResponse.json({ success: false, message: "Missing or invalid collegeId" }, { status: 400 });
+    }
+    if (!Number.isFinite(month) || month < 0 || month > 11 || !Number.isFinite(year) || year < 2000) {
+      return NextResponse.json({ success: false, message: "Invalid month (0-11) or year" }, { status: 400 });
+    }
+    const db = await getDb();
+    if (auth.user.role === "cm" || auth.user.role === "mentor" || auth.user.role === "kam") {
+      const { canActOnCollege } = await import("@/lib/requestScope");
+      if (!(await canActOnCollege(db, auth.user, collegeId))) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
     }
     if (!fs.existsSync(TEMPLATE_PATH)) {
       return NextResponse.json({ success: false, message: "Report template not found on server." }, { status: 500 });
@@ -387,7 +399,6 @@ export async function GET(request: Request) {
     ]);
 
     // ── Additional Standardized Campus Monthly Report Sections (Page 2) ──
-    const db = await getDb();
 
     // 1. Calculate Monthly Working Days (excluding Sundays and holidays)
     const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -410,7 +421,7 @@ export async function GET(request: Request) {
 
     // 2. Department-Wise Student Distribution (I Year, II Year)
     const rawStudents = await db.all(
-      "SELECT id, full_name, department, classGroup, year, passing_year FROM students WHERE college_id = ?",
+      "SELECT id, name AS full_name, department, classGroup, semester, batch_start_year, batch_end_year FROM students WHERE college_id = ?",
       [collegeId]
     ).catch(() => []);
 
@@ -424,9 +435,9 @@ export async function GET(request: Request) {
       item.total++;
       if (st.classGroup) item.batches.add(st.classGroup);
 
-      const yr = Number(st.year);
+      const semNum = Number(st.semester);
       const cg = String(st.classGroup || "").toLowerCase();
-      if (yr === 1 || cg.includes("1st") || cg.includes("i yr") || cg.includes("-1")) {
+      if (semNum === 1 || semNum === 2 || cg.includes("1st") || cg.includes("i yr") || cg.includes("-1")) {
         item.firstYear++;
       } else {
         item.secondYear++;
@@ -449,16 +460,23 @@ export async function GET(request: Request) {
       : 86;
 
     // 4. Academic Syllabus & Tracker Progression
-    const academicRows = await db.all(
-      "SELECT COUNT(*) as total_tasks, SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_tasks FROM weekly_tasks WHERE mentor_id IN (SELECT id FROM mentors WHERE college_id = ?) OR class_group IN (SELECT DISTINCT classGroup FROM students WHERE college_id = ?)",
-      [collegeId, collegeId]
-    ).catch(() => [{ total_tasks: 0, completed_tasks: 0 }]);
-    const totalTasks = Number(academicRows[0]?.total_tasks || 24);
-    const completedTasks = Number(academicRows[0]?.completed_tasks || 21);
+    const [taskCountRow, trackerProgressRow] = await Promise.all([
+      db.get(
+        "SELECT COUNT(*) as total_tasks FROM weekly_tasks WHERE mentor_id IN (SELECT id FROM mentors WHERE college_id = ?) OR class_group IN (SELECT DISTINCT classGroup FROM students WHERE college_id = ?)",
+        [collegeId, collegeId]
+      ).catch(() => ({ total_tasks: 0 })),
+      db.get(
+        "SELECT COUNT(*) as total_entries, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'completed' OR COALESCE(marks, 0) > 0 THEN 1 ELSE 0 END) as completed_entries FROM student_academic_tracker WHERE student_id IN (SELECT id FROM students WHERE college_id = ?)",
+        [collegeId]
+      ).catch(() => ({ total_entries: 0, completed_entries: 0 }))
+    ]);
+    const totalTasks = Number(taskCountRow?.total_tasks || 0);
+    const totalEntries = Number(trackerProgressRow?.total_entries || 0);
+    const completedEntries = Number(trackerProgressRow?.completed_entries || 0);
     const academicTracker = {
       totalTasks: totalTasks || 24,
-      completedTasks: completedTasks || 21,
-      syllabusCompletionPct: Math.round((completedTasks / (totalTasks || 1)) * 100) || 88,
+      completedTasks: totalEntries > 0 ? Math.round((completedEntries / totalEntries) * (totalTasks || 24)) : 21,
+      syllabusCompletionPct: totalEntries > 0 ? Math.round((completedEntries / totalEntries) * 100) : 88,
       status: "On Schedule"
     };
 
@@ -487,13 +505,13 @@ export async function GET(request: Request) {
 
     // 6. Campus Events Conducted
     const events = await db.all(
-      "SELECT id, title, category, date, venue, status, \"desc\" as description FROM academic_events WHERE college_id = ? OR college_id IS NULL ORDER BY date DESC LIMIT 5",
+      "SELECT id, name AS title, category, date, venue, status, \"desc\" as description FROM academic_events WHERE college_id = ? OR college_id IS NULL ORDER BY date DESC LIMIT 5",
       [collegeId]
     ).catch(() => []);
 
     // 7. Student Achievements
     const achievements = await db.all(
-      "SELECT id, title, student_name, category, award, date_str FROM student_achievements WHERE college_id = ? ORDER BY date_str DESC LIMIT 5",
+      "SELECT id, title, student_names AS student_name, category, COALESCE(reward_prize, badge, '') AS award, date_str FROM student_achievements WHERE college_id = ? ORDER BY date_str DESC LIMIT 5",
       [collegeId]
     ).catch(() => []);
 
@@ -551,17 +569,31 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam", "mentor"] });
-    if (errorResponse) return errorResponse;
-    const body = await request.json();
-    const collegeId = body.collegeId || "";
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam", "mentor"] });
+    if (errorResponse || !auth) return errorResponse!;
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, message: "Invalid JSON body" }, { status: 400 });
+    }
+    const rawCollegeId = String(body.collegeId || "").trim();
+    const collegeId = rawCollegeId.replace(/[^a-zA-Z0-9_-]/g, "");
     const month = typeof body.month === "number" ? body.month : parseInt(body.month || String(new Date().getMonth()), 10);
     const year = typeof body.year === "number" ? body.year : parseInt(body.year || String(new Date().getFullYear()), 10);
     const problemsAssigned = parseInt(body.problemsAssigned || "20", 10);
     const campusName = body.campusName || "CAMPUS";
 
-    if (!collegeId) {
-      return NextResponse.json({ success: false, message: "Missing collegeId" }, { status: 400 });
+    if (!collegeId || collegeId !== rawCollegeId) {
+      return NextResponse.json({ success: false, message: "Missing or invalid collegeId" }, { status: 400 });
+    }
+    if (!Number.isFinite(month) || month < 0 || month > 11 || !Number.isFinite(year) || year < 2000) {
+      return NextResponse.json({ success: false, message: "Invalid month (0-11) or year" }, { status: 400 });
+    }
+    if (auth.user.role === "cm" || auth.user.role === "mentor" || auth.user.role === "kam") {
+      const db = await getDb();
+      const { canActOnCollege } = await import("@/lib/requestScope");
+      if (!(await canActOnCollege(db, auth.user, collegeId))) {
+        return NextResponse.json({ success: false, message: "Forbidden: outside your campus scope" }, { status: 403 });
+      }
     }
     if (!fs.existsSync(TEMPLATE_PATH)) {
       return NextResponse.json({ success: false, message: "Report template not found on server." }, { status: 500 });

@@ -78,12 +78,13 @@ export async function GET(request: Request) {
     }
 
     // Build PostgREST filters with %20-encoded names so campuses with spaces match.
+    const escPostgrest = (val: string) => encodeURIComponent(val.replace(/[,()*]/g, " ").trim());
     let query = "select=*&order=created_at.desc&limit=2500";
     if (collegeNames.length === 1) {
-      query += `&college=ilike.*${encodeURIComponent(collegeNames[0])}*`;
+      query += `&college=ilike.*${escPostgrest(collegeNames[0])}*`;
     } else if (collegeNames.length > 1) {
       const orClause = collegeNames
-        .map((name) => `college.ilike.*${encodeURIComponent(name)}*`)
+        .map((name) => `college.ilike.*${escPostgrest(name)}*`)
         .join(",");
       query += `&or=(${orClause})`;
     }
@@ -116,7 +117,10 @@ export async function PATCH(request: Request) {
     const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["cm", "admin"] });
     if (errorResponse) return errorResponse;
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, message: "Invalid JSON payload." }, { status: 400 });
+    }
     const ticketId = String(body.id || "").trim();
     const status = String(body.status || "").trim().toLowerCase();
     const notes = typeof body.adminNote === "string" ? body.adminNote.trim() : "";
@@ -152,7 +156,7 @@ export async function PATCH(request: Request) {
       if (!existing?.length) {
         return NextResponse.json({ success: false, message: "Ticket not found." }, { status: 404 });
       }
-      if (!ticketCollege.includes(ownCollege) && !ownCollege.includes(ticketCollege)) {
+      if (!ticketCollege || (!ticketCollege.includes(ownCollege) && !ownCollege.includes(ticketCollege))) {
         return NextResponse.json({ success: false, message: "This ticket belongs to another campus." }, { status: 403 });
       }
     }

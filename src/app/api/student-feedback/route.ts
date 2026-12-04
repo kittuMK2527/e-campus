@@ -29,12 +29,8 @@ export async function POST(request: Request) {
         rawData = Object.fromEntries(formData.entries());
       }
     } else {
-      try {
-        rawData = await request.json();
-      } catch {
-        const text = await request.text();
-        rawData = JSON.parse(text);
-      }
+      const text = await request.text();
+      rawData = text ? JSON.parse(text) : {};
     }
 
     if (!rawData) {

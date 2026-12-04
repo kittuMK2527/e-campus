@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getDb, chunkList, type QueryFailure } from "@/lib/db";
 import { requireRole, apiAuthErrorResponse } from "@/lib/api-auth";
 import { requireAuth } from "@/lib/authGuard";
+import { canActOnCollege, resolveKamCollegeIds } from "@/lib/requestScope";
 import { fetchWithTimeout, DEFAULT_FETCH_TIMEOUT_MS } from "@/lib/net";
 
 const HIRE_SCORE_API_BASE = "https://hire-score-fawn.vercel.app/api";
@@ -20,11 +21,39 @@ const SYNC_SQL = `UPDATE students SET
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm"] });
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm"] });
     if (errorResponse) return errorResponse;
     const { searchParams } = new URL(request.url);
     const regNo = searchParams.get("regNo") || searchParams.get("registrationNumber");
-    const college = searchParams.get("college");
+    let college = searchParams.get("college");
+
+    if (auth?.user?.role === "cm") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403 });
+      }
+      const db = await getDb();
+      const own = await db.get("SELECT name FROM colleges WHERE id = ?", [auth.user.college_id]);
+      if (college && own?.name && college.trim().toLowerCase() !== String(own.name).trim().toLowerCase()) {
+        return NextResponse.json({ success: false, message: "You can only access HireScore data for your own campus." }, { status: 403 });
+      }
+      if (!regNo && !college && own?.name) {
+        college = String(own.name);
+      }
+    } else if (auth?.user?.role === "kam" && college) {
+      const db = await getDb();
+      const allowedIds = await resolveKamCollegeIds(db, auth.user);
+      if (!allowedIds || allowedIds.length === 0) {
+        return NextResponse.json({ success: false, message: "No campuses are linked to this account." }, { status: 403 });
+      }
+      const rows = await db.all(
+        `SELECT name FROM colleges WHERE id IN (${allowedIds.map(() => "?").join(",")})`,
+        allowedIds
+      );
+      const allowedNames = new Set(rows.map((r: any) => String(r.name || "").trim().toLowerCase()));
+      if (!allowedNames.has(college.trim().toLowerCase())) {
+        return NextResponse.json({ success: false, message: "College is outside your KAM portfolio." }, { status: 403 });
+      }
+    }
 
     let url = `${HIRE_SCORE_API_BASE}/students`;
     if (regNo) {
@@ -71,10 +100,30 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireRole(request, "admin", "kam", "cm");
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm"] });
+    if (errorResponse) return errorResponse;
     const db = await getDb();
     const { searchParams } = new URL(request.url);
-    const college_id = searchParams.get("college_id");
+    let college_id = searchParams.get("college_id");
+
+    let kamAllowedIds: string[] | null = null;
+    if (auth?.user?.role === "cm") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403 });
+      }
+      if (college_id && !(await canActOnCollege(db, auth.user, college_id))) {
+        return NextResponse.json({ success: false, message: "You can only sync students for your own campus." }, { status: 403 });
+      }
+      college_id = auth.user.college_id;
+    } else if (auth?.user?.role === "kam") {
+      kamAllowedIds = await resolveKamCollegeIds(db, auth.user);
+      if (!kamAllowedIds || kamAllowedIds.length === 0) {
+        return NextResponse.json({ success: false, message: "No campuses are linked to this account." }, { status: 403 });
+      }
+      if (college_id && !kamAllowedIds.includes(college_id)) {
+        return NextResponse.json({ success: false, message: "College is outside your KAM portfolio." }, { status: 403 });
+      }
+    }
 
     // Fetch live master data from HireScore API
     const res = await fetchWithTimeout(`${HIRE_SCORE_API_BASE}/students`, {
@@ -98,7 +147,12 @@ export async function POST(request: Request) {
     // Fetch local students
     const localStudents = college_id
       ? await db.all("SELECT id, name, roll_number, email, phone, college_id FROM students WHERE college_id = ?", college_id)
-      : await db.all("SELECT id, name, roll_number, email, phone, college_id FROM students");
+      : kamAllowedIds
+        ? await db.all(
+            `SELECT id, name, roll_number, email, phone, college_id FROM students WHERE college_id IN (${kamAllowedIds.map(() => "?").join(",")})`,
+            ...kamAllowedIds
+          )
+        : await db.all("SELECT id, name, roll_number, email, phone, college_id FROM students");
 
     let syncedCount = 0;
     const nowStr = new Date().toISOString();

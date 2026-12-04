@@ -244,6 +244,12 @@ export async function GET(request: Request) {
     }
 
     const studentsRes = await fetchWithTimeout(studentQuery, { headers, next: { revalidate: 60 } });
+    if (!studentsRes.ok) {
+      return NextResponse.json(
+        { success: false, message: `Placement API returned ${studentsRes.status} while loading students.` },
+        { status: 502 }
+      );
+    }
     const rawStudents: StudentRow[] = await studentsRes.json().catch(() => []);
     const safeStudents: StudentRow[] = Array.isArray(rawStudents) ? rawStudents : [];
 

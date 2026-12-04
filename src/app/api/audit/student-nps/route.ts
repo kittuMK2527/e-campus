@@ -3,6 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/authGuard";
+import { resolveKamCollegeIds } from "@/lib/requestScope";
 import { getDb } from "@/lib/db";
 import { ensureMigration } from "@/lib/migrations";
 import { generateId } from "@/lib/id";
@@ -189,11 +190,20 @@ export async function GET(request: Request) {
 
     // CMs and mentors read their own campus only; the scope they were given at login
     // overrides anything typed into the query string.
+    let kamAllowedIds: string[] | null = null;
     if (auth.user.role === "cm" || auth.user.role === "mentor") {
       if (!auth.user.college_id) {
         return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403, headers: noCacheHeaders });
       }
       collegeId = auth.user.college_id;
+    } else if (auth.user.role === "kam") {
+      kamAllowedIds = await resolveKamCollegeIds(db, auth.user);
+      if (!kamAllowedIds || kamAllowedIds.length === 0) {
+        return NextResponse.json({ success: false, message: "No campuses are linked to this account." }, { status: 403, headers: noCacheHeaders });
+      }
+      if (collegeId && !kamAllowedIds.includes(collegeId)) {
+        return NextResponse.json({ success: false, message: "College is outside your KAM portfolio." }, { status: 403, headers: noCacheHeaders });
+      }
     }
 
     const where: string[] = [];
@@ -201,6 +211,9 @@ export async function GET(request: Request) {
     if (collegeId) {
       where.push("college_id = ?");
       params.push(collegeId);
+    } else if (kamAllowedIds) {
+      where.push(`college_id IN (${kamAllowedIds.map(() => "?").join(",")})`);
+      params.push(...kamAllowedIds);
     } else if (collegeName) {
       where.push("LOWER(TRIM(college_name)) LIKE LOWER(TRIM(?))");
       params.push(`%${collegeName}%`);

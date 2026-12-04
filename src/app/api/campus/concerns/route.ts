@@ -193,7 +193,7 @@ export async function GET(request: Request) {
     let directAchievements: any[] = [];
     try {
       directAchievements = await db.all(
-        `SELECT id, college_id, title, description, achievement_type, date_str, student_ids, proof_url, created_at
+        `SELECT id, college_id, title, description, category AS achievement_type, date_str, student_ids, proof_link AS proof_url, created_at
          FROM student_achievements
          WHERE college_id IN (${placeholders})
          ORDER BY created_at DESC LIMIT 100`,

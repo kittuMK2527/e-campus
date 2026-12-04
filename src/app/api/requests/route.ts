@@ -149,6 +149,7 @@ export async function POST(request: Request) {
       requestType === "late_attendance" ||
       requestType === "late_punch" ||
       requestType === "acad_log_edit" ||
+      requestType === "exam_mark_edit" ||
       (typeof reason === "string" && reason.toLowerCase().startsWith("late attendance"));
 
     if (isMetaRequest) {

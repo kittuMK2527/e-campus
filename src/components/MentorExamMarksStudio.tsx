@@ -498,6 +498,7 @@ export const MentorExamMarksStudio: React.FC = () => {
           dateStr: selectedExam.exam_date,
           dateFormatted: selectedExam.exam_date,
           targetStaffId: editingStudent.student_id,
+          requestType: "exam_mark_edit",
           reason: `[Exam Mark Edit Request] Exam: ${selectedExam.exam_type} | Student: ${editingStudent.student_name} (${editingStudent.roll_number}) | Old Mark: ${editingStudent.marks_obtained} | Proposed Mark: ${proposedMark} | Reason: ${editReason.trim()}`,
           subjectName: selectedExam.subject_name
         }

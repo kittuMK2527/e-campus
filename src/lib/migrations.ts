@@ -1303,6 +1303,37 @@ const migrations: Migration[] = [
         CREATE UNIQUE INDEX IF NOT EXISTS idx_slots_room_day_time_shift_college_sem ON slots (college_id, LOWER(location), day, "time", shift, COALESCE(semester, ''));
       `).catch((err: any) => console.warn("[migrations] slots_mentor_and_room_index_semester_scoped error:", err?.message || err));
     }
+  },
+  {
+    name: "push_subscriptions_and_semester_dates",
+    run: async (db) => {
+      await db.exec(`
+        CREATE TABLE IF NOT EXISTS push_subscriptions (
+          id VARCHAR(255) PRIMARY KEY,
+          user_id VARCHAR(255) NOT NULL,
+          endpoint TEXT UNIQUE NOT NULL,
+          p256dh TEXT NOT NULL,
+          auth TEXT NOT NULL,
+          user_agent TEXT,
+          college_id VARCHAR(255),
+          role VARCHAR(100),
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS semester_dates (
+          id VARCHAR(255) PRIMARY KEY,
+          college_id VARCHAR(255) NOT NULL,
+          course_id VARCHAR(255) NOT NULL,
+          semester INTEGER NOT NULL,
+          academic_year VARCHAR(50) NOT NULL,
+          start_date VARCHAR(50) NOT NULL,
+          end_date VARCHAR(50) NOT NULL,
+          updated_at VARCHAR(100),
+          UNIQUE (college_id, course_id, semester, academic_year)
+        );
+        ALTER TABLE sme_users ADD COLUMN IF NOT EXISTS google_meet_link TEXT;
+      `).catch((err: any) => console.warn("[migrations] push_subscriptions_and_semester_dates error:", err?.message || err));
+    }
   }
 ];
 

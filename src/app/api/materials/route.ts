@@ -3,6 +3,7 @@ export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAuth } from "@/lib/authGuard";
+import { canActOnCollege } from "@/lib/requestScope";
 import { generateId } from "@/lib/id";
 
 export async function GET(request: Request) {
@@ -53,8 +54,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["mentor", "cm", "admin"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["mentor", "cm", "admin"] });
+    if (errorResponse || !auth) return errorResponse!;
     const db = await getDb();
     const body = await request.json();
     const {
@@ -78,6 +79,23 @@ export async function POST(request: Request) {
         { success: false, message: "Subject, title, and unit number are required" },
         { status: 400 }
       );
+    }
+
+    const effectiveCollegeId = college_id || auth.user.college_id || null;
+    if (!(await canActOnCollege(db, auth.user, effectiveCollegeId))) {
+      return NextResponse.json(
+        { success: false, error: "You can only manage materials for your own campus." },
+        { status: 403 }
+      );
+    }
+    if (id) {
+      const existing = await db.get("SELECT college_id FROM subject_materials WHERE id = ?", [id]);
+      if (existing && !(await canActOnCollege(db, auth.user, existing.college_id))) {
+        return NextResponse.json(
+          { success: false, error: "You can only update materials belonging to your own campus." },
+          { status: 403 }
+        );
+      }
     }
 
     const materialId = id || generateId("mat");
@@ -113,7 +131,7 @@ export async function POST(request: Request) {
         uploaded_by || "Faculty Mentor",
         mentor_id || null,
         class_group || null,
-        college_id || null
+        effectiveCollegeId
       ]
     );
 

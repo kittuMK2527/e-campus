@@ -1136,7 +1136,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (requestsData?.success && Array.isArray(requestsData.requests)) setRequests(requestsData.requests);
       } else if (role === "sme") {
         // SME availability is not in /api/data for admin/KAM — only in the sme-scoped slice.
-        const availData = await apiFetch(`/api/sme-availability?sme_id=${encodeURIComponent(userId)}`).catch(() => ({}));
+        const availData = await apiFetch(`/api/sme-availability?smeId=${encodeURIComponent(userId)}`).catch(() => ({}));
         if (sessionUserRef.current === sessionUser && availData?.success && Array.isArray(availData.availability)) setSmeAvailability(availData.availability);
       }
       // cm, kam, admin, student, fee_manager, L&D:

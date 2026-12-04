@@ -25,6 +25,12 @@ export async function POST(request: Request) {
     }
 
     const normalizedLink = trimmedLink ? normalizeGoogleMeetLink(trimmedLink) : null;
+    if (trimmedLink && !normalizedLink) {
+      return NextResponse.json({
+        success: false,
+        message: "Invalid Google Meet link. Expected format: https://meet.google.com/xxx-xxxx-xxx."
+      }, { status: 400 });
+    }
     const db = await getDb();
 
     // Ensure google_meet_link column exists across sme_users, courses, and demo_sessions

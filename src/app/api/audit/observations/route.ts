@@ -2,6 +2,8 @@ export const maxDuration = 60;
 
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/authGuard";
+import { getDb } from "@/lib/db";
+import { resolveKamCollegeIds } from "@/lib/requestScope";
 import { CLASSROOM_SNAPS, sbRest, sbHeaders, normCollegeName } from "@/lib/audit-sources";
 import { fetchWithTimeout, UPLOAD_FETCH_TIMEOUT_MS } from "@/lib/net";
 import { generateId } from "@/lib/id";
@@ -12,13 +14,43 @@ import { generateId } from "@/lib/id";
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, {
+    const { auth, errorResponse } = await requireAuth(request, {
       allowedRoles: ["admin", "cm", "kam", "L and D", "hr", "program_ops", "mentor", "sme"]
     });
-    if (errorResponse) return errorResponse;
+    if (errorResponse || !auth) return errorResponse!;
     const { searchParams } = new URL(request.url);
-    const college = (searchParams.get("college") || "").trim();
+    let college = (searchParams.get("college") || "").trim();
     const limit = Math.min(parseInt(searchParams.get("limit") || "60", 10) || 60, 200);
+
+    let kamAllowedNames: string[] | null = null;
+    if (auth.user.role === "cm" || auth.user.role === "mentor") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403 });
+      }
+      const db = await getDb();
+      const own = await db.get("SELECT name FROM colleges WHERE id = ?", [auth.user.college_id]);
+      if (!own?.name) {
+        return NextResponse.json({ success: false, message: "Campus not found." }, { status: 403 });
+      }
+      if (college && normCollegeName(college) !== normCollegeName(String(own.name))) {
+        return NextResponse.json({ success: false, message: "You can only view observations for your own campus." }, { status: 403 });
+      }
+      college = String(own.name);
+    } else if (auth.user.role === "kam") {
+      const db = await getDb();
+      const allowedIds = await resolveKamCollegeIds(db, auth.user);
+      if (!allowedIds || allowedIds.length === 0) {
+        return NextResponse.json({ success: false, message: "No campuses are linked to this account." }, { status: 403 });
+      }
+      const rows = await db.all(
+        `SELECT name FROM colleges WHERE id IN (${allowedIds.map(() => "?").join(",")})`,
+        allowedIds
+      );
+      kamAllowedNames = rows.map((r: any) => String(r.name || "")).filter(Boolean);
+      if (college && !kamAllowedNames.some((n) => normCollegeName(n) === normCollegeName(college))) {
+        return NextResponse.json({ success: false, message: "College is outside your KAM portfolio." }, { status: 403 });
+      }
+    }
 
     let path = `${CLASSROOM_SNAPS.table}?select=*&order=created_at.desc&limit=${limit}`;
     if (college) {
@@ -35,7 +67,15 @@ export async function GET(request: Request) {
           const b = normCollegeName(college);
           return a === b || a.includes(b) || b.includes(a);
         })
-      : rows;
+      : kamAllowedNames
+        ? rows.filter(r => {
+            const a = normCollegeName(String(r.college || ""));
+            return kamAllowedNames!.some((n) => {
+              const b = normCollegeName(n);
+              return a === b || a.includes(b) || b.includes(a);
+            });
+          })
+        : rows;
 
     return NextResponse.json({ success: true, count: scoped.length, observations: scoped });
   } catch (err: any) {
@@ -102,10 +142,11 @@ async function uploadSnapPhoto(file: File, college: string, stage: "start" | "en
   }
   const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
   const objectPath = `${college || "unknown"}/${generateId("obs")}.${ext}`;
+  const encodedPath = objectPath.split("/").map(encodeURIComponent).join("/");
   let upRes: Response;
   try {
     upRes = await fetchWithTimeout(
-      `${CLASSROOM_SNAPS.url}/storage/v1/object/${CLASSROOM_SNAPS.bucket}/${encodeURIComponent(objectPath)}`,
+      `${CLASSROOM_SNAPS.url}/storage/v1/object/${CLASSROOM_SNAPS.bucket}/${encodedPath}`,
       {
         method: "POST",
         headers: { ...sbHeaders(CLASSROOM_SNAPS.key), "cache-control": "3600", "x-upsert": "false" },
@@ -122,16 +163,13 @@ async function uploadSnapPhoto(file: File, college: string, stage: "start" | "en
     console.error(`${label} photo upload failed:`, upRes.status, t.slice(0, 200));
     throw new PhotoUploadError(`${label} photo upload failed (${upRes.status}). Check bucket write policy.`, 502);
   }
-  return `${CLASSROOM_SNAPS.url}/storage/v1/object/public/${CLASSROOM_SNAPS.bucket}/${objectPath
-    .split("/")
-    .map(encodeURIComponent)
-    .join("/")}`;
+  return `${CLASSROOM_SNAPS.url}/storage/v1/object/public/${CLASSROOM_SNAPS.bucket}/${encodedPath}`;
 }
 
 export async function POST(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["cm", "kam", "admin", "hr"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["cm", "kam", "admin", "hr"] });
+    if (errorResponse || !auth) return errorResponse!;
     const contentType = request.headers.get("content-type") || "";
 
     let payload: ObsPayload;
@@ -151,6 +189,30 @@ export async function POST(request: Request) {
 
     if (!payload.college) {
       return NextResponse.json({ success: false, message: "Missing college" }, { status: 400 });
+    }
+    if (auth.user.role === "cm") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403 });
+      }
+      const db = await getDb();
+      const own = await db.get("SELECT name FROM colleges WHERE id = ?", [auth.user.college_id]);
+      if (!own?.name || normCollegeName(payload.college) !== normCollegeName(String(own.name))) {
+        return NextResponse.json({ success: false, message: "You can only log observations for your own campus." }, { status: 403 });
+      }
+    } else if (auth.user.role === "kam") {
+      const db = await getDb();
+      const allowedIds = await resolveKamCollegeIds(db, auth.user);
+      if (!allowedIds || allowedIds.length === 0) {
+        return NextResponse.json({ success: false, message: "No campuses are linked to this account." }, { status: 403 });
+      }
+      const rows = await db.all(
+        `SELECT name FROM colleges WHERE id IN (${allowedIds.map(() => "?").join(",")})`,
+        allowedIds
+      );
+      const ok = rows.some((r: any) => normCollegeName(String(r.name || "")) === normCollegeName(payload.college));
+      if (!ok) {
+        return NextResponse.json({ success: false, message: "College is outside your KAM portfolio." }, { status: 403 });
+      }
     }
     if (!payload.overall_rating || Number(payload.overall_rating) < 1) {
       return NextResponse.json({ success: false, message: "Overall rating is required" }, { status: 400 });

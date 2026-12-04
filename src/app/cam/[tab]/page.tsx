@@ -11,9 +11,21 @@ const CAMDashboard = dynamic(() => import("@/components/CAMDashboard").then(m =>
   loading: () => <TabPageLoader message="Loading CM Dashboard…" />
 });
 
+const normalizeCmTab = (t: string): string => {
+  if (t === "schedule") return "timetable";
+  if (t === "daily_config" || t === "daily-configs") return "config";
+  if (t === "leave-approvals" || t === "leaves" || t === "requests") return "handovers";
+  if (t === "weekly-plan") return "faculty_weekly_plan";
+  if (t === "academic-tracker") return "academic_tracker";
+  if (t === "exams" || t === "marks") return "exams_and_marks";
+  if (t === "concern") return "concerns";
+  return t;
+};
+
 export default function CAMTabPage() {
   const params = useParams();
-  const routeTab = (params?.tab as string) || "overview";
+  const rawTab = (params?.tab as string) || "overview";
+  const routeTab = normalizeCmTab(rawTab);
   const [activeTab, setActiveTab] = useState<string>(routeTab);
 
   useEffect(() => {
@@ -23,7 +35,7 @@ export default function CAMTabPage() {
   useEffect(() => {
     const onPopState = () => {
       const parts = window.location.pathname.split("/").filter(Boolean);
-      const tabFromUrl = parts[1] || "overview";
+      const tabFromUrl = normalizeCmTab(parts[1] || "overview");
       setActiveTab(tabFromUrl);
     };
     window.addEventListener("popstate", onPopState);

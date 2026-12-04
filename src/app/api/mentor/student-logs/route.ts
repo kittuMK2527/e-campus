@@ -162,7 +162,7 @@ export async function POST(request: Request) {
         const dateStr = getInstitutionDateStr(new Date());
         await db.run(
           `INSERT INTO student_achievements (
-            id, college_id, title, description, achievement_type, date_str, student_ids, proof_url, created_at
+            id, college_id, title, description, category, date_str, student_ids, proof_link, created_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
           [
             achId,
@@ -242,7 +242,7 @@ export async function PUT(request: Request) {
         if (existingAch) {
           await db.run(
             `UPDATE student_achievements
-             SET title = ?, description = ?, achievement_type = ?, proof_url = ?
+             SET title = ?, description = ?, category = ?, proof_link = ?
              WHERE id = ?`,
             [
               updatedTitle,

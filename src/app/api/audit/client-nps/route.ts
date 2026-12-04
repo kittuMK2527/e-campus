@@ -24,11 +24,20 @@ function classify(score: number): "promoter" | "passive" | "detractor" {
 }
 
 export async function GET(request: Request) {
-  const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm", "hr"] });
-  if (errorResponse) return errorResponse;
+  const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "kam", "cm", "hr"] });
+  if (errorResponse || !auth) return errorResponse!;
   try {
     const { searchParams } = new URL(request.url);
-    const college = (searchParams.get("college") || "").trim();
+    let college = (searchParams.get("college") || "").trim();
+    if (auth.user.role === "cm") {
+      const { getDb } = await import("@/lib/db");
+      const db = await getDb();
+      const ownCol = auth.user.college_id ? await db.get("SELECT name FROM colleges WHERE id = ?", [auth.user.college_id]).catch(() => null) : null;
+      if (!ownCol?.name) {
+        return NextResponse.json({ success: false, message: "No campus linked to this account" }, { status: 403 });
+      }
+      college = ownCol.name;
+    }
 
     // Pull responses (attempt Supabase first; if table missing or connection fails, seamlessly use PostgreSQL)
     let rows: any[] = [];

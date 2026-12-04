@@ -709,10 +709,10 @@ export async function sendMail({
       }
     }
 
-    // 4. All providers failed — mock log
+    // 4. All providers failed — report failure honestly instead of faking success
     await logFailure("All providers", "No working mail provider configured");
-    console.log("[Mail] MOCK — To:", recipients.join(","), "| Subject:", subject);
-    return { success: true, mocked: true };
+    console.error("[Mail] FAILED — To:", recipients.join(","), "| Subject:", subject);
+    return { success: false, mocked: false, error: "All configured mail providers failed or none are configured." };
   } catch (err: any) {
     console.error("Mail utility error:", err);
     return { success: false, error: err.message };

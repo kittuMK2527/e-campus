@@ -92,7 +92,7 @@ export const PARTNER_FEEDBACK = {
 export const CLASSROOM_SNAPS = {
   url: process.env.CLASSROOM_SNAPS_SUPABASE_URL || CURRENT_SUPABASE_URL,
   key: process.env.CLASSROOM_SNAPS_SUPABASE_KEY || CURRENT_SUPABASE_KEY,
-  table: process.env.CLASSROOM_SNAPS_TABLE || "ecampus_classroom_snaps",
+  table: process.env.CLASSROOM_SNAPS_TABLE || "classroom_snaps",
   bucket: "classroom-snaps",
 };
 

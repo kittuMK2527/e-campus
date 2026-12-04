@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { requireAuth } from "@/lib/authGuard";
 import { generateId } from "@/lib/id";
+import { ensureMigration } from "@/lib/migrations";
 
 export async function POST(request: Request) {
   try {
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
     if (errorResponse || !auth) return errorResponse || NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
 
     const db = await getDb();
+    await ensureMigration("push_subscriptions_and_semester_dates");
     const body = await request.json().catch(() => ({}));
     const { subscription, userAgent } = body;
 

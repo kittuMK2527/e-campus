@@ -68,7 +68,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { auth, errorResponse } = await requireAuth(request);
+    const { auth, errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "L and D", "mentor", "sme", "hr", "fee_manager", "program_ops"]
+    });
     if (errorResponse || !auth) return errorResponse!;
     const user = auth.user;
     const db = await getDb();

@@ -88,7 +88,7 @@ export async function GET(request: Request) {
           loweredKeys, userKeys, loweredKeys
         ).catch(() => []),
         db.all(
-          `SELECT id, name, college_id, phone, email
+          `SELECT id, name, college_id, email
            FROM campus_managers
            WHERE LOWER(TRIM(email)) = ANY(?::text[]) OR id = ANY(?::text[])`,
           loweredKeys, userKeys

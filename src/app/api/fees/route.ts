@@ -211,8 +211,8 @@ export async function GET(request: Request) {
       const [colleges, students, fees, payments, cams] = await Promise.all([
         db.all("SELECT * FROM colleges ORDER BY name"),
         db.all("SELECT id, name, email, classGroup, department, college_id, register_number, phone, batch_start_year, batch_end_year, semester, batch_start_year as year FROM students ORDER BY name LIMIT 500"),
-        db.all(`SELECT * FROM student_fees WHERE 1=1 ${dateFilterFees} ORDER BY created_at DESC`, ...dateParams),
-        db.all(`SELECT * FROM fee_payments WHERE 1=1 ${dateFilterPayments} ORDER BY payment_date DESC`, ...dateParams),
+        db.all(`SELECT * FROM student_fees WHERE 1=1 ${dateFilterFees} ORDER BY created_at DESC LIMIT 2000`, ...dateParams),
+        db.all(`SELECT * FROM fee_payments WHERE 1=1 ${dateFilterPayments} ORDER BY payment_date DESC LIMIT 2000`, ...dateParams),
         db.all("SELECT cm.*, c.name as college_name FROM campus_managers cm JOIN colleges c ON cm.college_id = c.id")
       ]);
 

@@ -25,7 +25,7 @@ import { LoadingButton } from "@/components/ui/LoadingButton";
 import { College, Mentor, Slot, useApp } from "@/context/AppContext";
 import { useToast } from "@/context/ToastContext";
 import { CAMUserFromDB, KAMUserFromDB } from "@/components/admin/types";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "@/lib/queryKeys";
 import { normalizeRoleValue } from "@/lib/utils";
 import { apiFetch } from "@/lib/apiFetch";
@@ -86,6 +86,7 @@ export const CamsTab: React.FC<CamsTabProps> = ({
     },
     enabled: !propCamList
   });
+  const queryClient = useQueryClient();
   const usersList = usersQuery.data || [];
 
   const derivedCamList: CAMUserFromDB[] = React.useMemo(() => {
@@ -136,6 +137,7 @@ export const CamsTab: React.FC<CamsTabProps> = ({
         return;
       }
       toast("Campus Manager deleted.", "success");
+      await queryClient.invalidateQueries({ queryKey: qk.adminUsers("all") });
     } finally {
       setLocalLoading((prev: Record<string, boolean>) => ({ ...prev, [`cam_${id}`]: false }));
     }
@@ -252,6 +254,7 @@ export const CamsTab: React.FC<CamsTabProps> = ({
         }
       }
       setShowModal(false);
+      await queryClient.invalidateQueries({ queryKey: qk.adminUsers("all") });
     } catch (err: any) {
       setModalError(err.message || "Failed to save Campus Manager.");
     } finally {

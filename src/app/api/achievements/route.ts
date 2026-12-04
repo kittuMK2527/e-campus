@@ -11,14 +11,19 @@ import { getInstitutionDateStr } from "@/lib/localDate";
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request);
+    if (errorResponse || !auth) return errorResponse!;
     await ensureMigration("student_achievements_table");
     const db = await getDb();
     const { searchParams } = new URL(request.url);
 
-    const collegeId = searchParams.get("collegeId") || searchParams.get("college_id");
-    const studentId = searchParams.get("studentId") || searchParams.get("student_id");
+    let collegeId = searchParams.get("collegeId") || searchParams.get("college_id");
+    let studentId = searchParams.get("studentId") || searchParams.get("student_id");
+    if (auth.user.role === "student") {
+      studentId = auth.user.reference_id || auth.user.id;
+    } else if ((auth.user.role === "cm" || auth.user.role === "mentor") && auth.user.college_id) {
+      collegeId = auth.user.college_id;
+    }
 
     if (studentId) {
       // Fast indexed/targeted query before validating parsed json
@@ -49,7 +54,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, records });
     }
 
-    const records = await db.all("SELECT * FROM student_achievements ORDER BY date_str DESC, created_at DESC");
+    const records = await db.all("SELECT * FROM student_achievements ORDER BY date_str DESC, created_at DESC LIMIT 500");
     return NextResponse.json({ success: true, records });
   } catch (error: any) {
     console.error("GET /api/achievements error:", error);
@@ -59,8 +64,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["cm", "admin"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["cm", "admin"] });
+    if (errorResponse || !auth) return errorResponse!;
     await ensureMigration("student_achievements_table");
     const db = await getDb();
     const body = await request.json();
@@ -86,6 +91,10 @@ export async function POST(request: Request) {
       organizer = "",
       addedBy = "Campus Manager"
     } = body;
+
+    if (auth.user.role === "cm" && auth.user.college_id && collegeId && collegeId !== auth.user.college_id) {
+      return NextResponse.json({ success: false, error: "You can only create or update achievements for your own campus." }, { status: 403 });
+    }
 
     if (!title || !title.trim()) {
       return NextResponse.json({ success: false, message: "Achievement title is required" }, { status: 400 });
