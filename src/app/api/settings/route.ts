@@ -6,11 +6,26 @@ import { requireRole, apiAuthErrorResponse } from "@/lib/api-auth";
 import { requireAuth } from "@/lib/authGuard";
 import { generateId } from "@/lib/id";
 
+const LND_SETTING_KEYS = new Set(["lnd_default_weekly_target", "lnd_mentor_targets"]);
+const SME_SETTING_KEYS = new Set(["sme_eval_scoring_criteria"]);
+
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "L and D", "sme"] });
+    if (errorResponse || !auth) return errorResponse!;
     const db = await getDb();
+    const { searchParams } = new URL(request.url);
+    const requestedKey = searchParams.get("key");
+
+    if (auth.user.role !== "admin") {
+      const allowedKeys = auth.user.role === "L and D" ? LND_SETTING_KEYS : SME_SETTING_KEYS;
+      if (!requestedKey || !allowedKeys.has(requestedKey)) {
+        return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403 });
+      }
+      const row = await db.get("SELECT key, value, updated_at, updated_by FROM system_settings WHERE key = ?", [requestedKey]);
+      return NextResponse.json({ success: true, settings: row ? { [row.key]: row.value } : {} });
+    }
+
     const rows = await db.all("SELECT key, value, updated_at, updated_by FROM system_settings");
     
     // Map settings array to an object
@@ -38,12 +53,19 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireRole(request, "admin");
+    const session = await requireRole(request, "admin", "L and D", "head_sme", "sme");
     const body = await request.json();
     const { key, value, updatedBy } = body;
 
     if (!key || value === undefined) {
       return NextResponse.json({ success: false, message: "Missing key or value" }, { status: 400 });
+    }
+
+    if (session.role !== "admin") {
+      const allowedKeys = session.role === "L and D" ? LND_SETTING_KEYS : SME_SETTING_KEYS;
+      if (!allowedKeys.has(key)) {
+        return NextResponse.json({ success: false, message: "Forbidden: setting key not permitted for your role." }, { status: 403 });
+      }
     }
 
     const db = await getDb();

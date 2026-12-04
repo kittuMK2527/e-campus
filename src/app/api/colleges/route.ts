@@ -130,13 +130,16 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm"] });
+    if (errorResponse || !auth) return errorResponse!;
     const db = await getDb();
     const body = await request.json();
     const { id, name, address, kam_id, has_shifts, shift_configs, rooms, code, academic_year, manager, working_days } = body;
     if (!id || !name || !kam_id) {
       return NextResponse.json({ success: false, message: "Missing required fields" }, { status: 400 });
+    }
+    if (auth.user.role === "cm" && auth.user.college_id && auth.user.college_id !== id) {
+      return NextResponse.json({ success: false, message: "Forbidden: You can only update your own campus." }, { status: 403 });
     }
     await db.run(
       "UPDATE colleges SET name = ?, address = ?, kam_id = ?, has_shifts = ?, shift_configs = ?, rooms = ?, code = ?, academic_year = ?, manager = ?, working_days = ? WHERE id = ?",

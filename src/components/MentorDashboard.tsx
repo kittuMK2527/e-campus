@@ -8670,10 +8670,23 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                                         <p className="text-[9px] text-slate-400 font-semibold mt-0.5">PDF, DOCX (MAX. 10MB)</p>
                                       </div>
                                       <input type="file" className="hidden" accept=".pdf,.docx,.doc,.pptx" onChange={(e) => {
-                                        if (e.target.files && e.target.files[0]) {
-                                          toast("File selected: " + e.target.files[0].name, "success");
-                                          setTrackerTaskPdf(e.target.files[0].name);
+                                        const file = e.target.files?.[0];
+                                        if (!file) return;
+                                        if (file.size > 5 * 1024 * 1024) {
+                                          toast("Reference file must be 5MB or smaller (or paste a Drive/Cloud URL).", "warning");
+                                          return;
                                         }
+                                        const reader = new FileReader();
+                                        reader.onload = () => {
+                                          if (typeof reader.result === "string") {
+                                            setTrackerTaskPdf(reader.result);
+                                            toast("File attached: " + file.name, "success");
+                                          }
+                                        };
+                                        reader.onerror = () => {
+                                          toast("Could not read selected file.", "error");
+                                        };
+                                        reader.readAsDataURL(file);
                                       }} />
                                     </label>
                                   </div>

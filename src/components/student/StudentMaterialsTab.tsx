@@ -282,7 +282,7 @@ export default function StudentMaterialsTab({
                       if (mat.file_url || mat.external_url) {
                         window.open(mat.file_url || mat.external_url, "_blank");
                       } else {
-                        toast(`Downloading "${mat.title}" (${mat.file_size || "PDF"})`, "success");
+                        toast("No file or link is attached to this material.", "warning");
                       }
                     }}
                     className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl btn-gradient border border-amber-500/30 hover:border-amber-500/60 text-white text-xs font-bold shadow-2xs transition-all"

@@ -177,6 +177,14 @@ export function LndAllocationDashboard() {
 
   // Scheduling generation states
   const [targetDemosCount, setTargetDemosCount] = useState<number>(1);
+  const handleSetTargetDemosCount = useCallback((val: number) => {
+    const safe = Math.max(0, Number(val) || 0);
+    setTargetDemosCount(safe);
+    apiFetch("/api/settings", {
+      method: "POST",
+      body: { key: "lnd_default_weekly_target", value: String(safe) }
+    }).catch(() => {});
+  }, []);
   const [previewSessions, setPreviewSessions] = useState<any[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationStep, setGenerationStep] = useState<"idle" | "generating" | "done">("idle");
@@ -220,9 +228,40 @@ export function LndAllocationDashboard() {
           localStorage.setItem("fp_mentor_demo_targets", JSON.stringify(updated));
         } catch { /* storage full / private mode */ }
       }
+      apiFetch("/api/settings", {
+        method: "POST",
+        body: { key: "lnd_mentor_targets", value: JSON.stringify(updated) }
+      }).catch(() => {});
       return updated;
     });
   };
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiFetch("/api/settings?key=lnd_default_weekly_target").catch(() => null),
+      apiFetch("/api/settings?key=lnd_mentor_targets").catch(() => null),
+    ]).then(([defRes, mentorsRes]) => {
+      if (!active) return;
+      const defVal = defRes?.settings?.lnd_default_weekly_target;
+      if (defVal !== undefined && !Number.isNaN(Number(defVal))) {
+        setTargetDemosCount(Math.max(0, Number(defVal)));
+      }
+      const rawTargets = mentorsRes?.settings?.lnd_mentor_targets;
+      if (rawTargets) {
+        try {
+          const parsed = typeof rawTargets === "string" ? JSON.parse(rawTargets) : rawTargets;
+          if (parsed && typeof parsed === "object") {
+            setMentorTargets(parsed);
+            if (typeof window !== "undefined") {
+              try { localStorage.setItem("fp_mentor_demo_targets", JSON.stringify(parsed)); } catch {}
+            }
+          }
+        } catch {}
+      }
+    });
+    return () => { active = false; };
+  }, []);
 
   // Search filter for Real-Time Mentor Weekly Hours & Quota Monitor
   const [mentorQuotaSearch, setMentorQuotaSearch] = useState("");
@@ -1437,7 +1476,7 @@ export function LndAllocationDashboard() {
             mentorTargets={mentorTargets}
             collegesById={collegesById}
             targetDemosCount={targetDemosCount}
-            setTargetDemosCount={setTargetDemosCount}
+            setTargetDemosCount={handleSetTargetDemosCount}
             deptRuleInputs={deptRuleInputs}
             setDeptRuleInputs={setDeptRuleInputs}
             saveDepartmentRule={saveDepartmentRule}

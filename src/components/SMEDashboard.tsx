@@ -223,7 +223,35 @@ export function SMEDashboard({ activeTab: propTab, onTabChange }: SMEDashboardPr
         localStorage.setItem("fp_sme_eval_scoring_criteria", JSON.stringify(normalized));
       } catch (_) {}
     }
+    apiFetch("/api/settings", {
+      method: "POST",
+      body: { key: "sme_eval_scoring_criteria", value: JSON.stringify(normalized) }
+    }).catch(() => {});
   };
+
+  useEffect(() => {
+    let active = true;
+    apiFetch("/api/settings?key=sme_eval_scoring_criteria")
+      .then((res) => {
+        if (!active) return;
+        const raw = res?.settings?.sme_eval_scoring_criteria;
+        if (!raw) return;
+        const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalized = parsed.map((c: any) => ({
+            key: String(c?.key || `crit_${Date.now()}`),
+            label: String(c?.label || "Criterion"),
+            max: clampCriterionMax(c?.max)
+          }));
+          setCriteriaList(normalized);
+          if (typeof window !== "undefined") {
+            try { localStorage.setItem("fp_sme_eval_scoring_criteria", JSON.stringify(normalized)); } catch (_) {}
+          }
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const handleResetCriteriaDefaults = () => {
     saveCriteriaList(DEFAULT_EVAL_CRITERIA);

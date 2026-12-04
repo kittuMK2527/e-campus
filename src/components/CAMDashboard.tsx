@@ -10835,22 +10835,22 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
     setIsSavingCollegeHours(true);
     try {
       let updatedShiftConfigs = activeCollege.shift_configs || "";
-      if (updatedShiftConfigs) {
-        try {
-          const parsed = JSON.parse(updatedShiftConfigs);
-          if (parsed.custom_shift_params) {
-            const primaryKey = parsed.custom_shift_params.general ? "general" : (parsed.custom_shift_params.shift_1 ? "shift_1" : Object.keys(parsed.custom_shift_params)[0]);
-            if (primaryKey && parsed.custom_shift_params[primaryKey]) {
-              parsed.custom_shift_params[primaryKey].startTime = collegeHours.start;
-              const sched = calculateShiftSchedule(parsed.custom_shift_params[primaryKey]);
-              if (sched && sched.items && sched.items.length > 0) {
-                parsed[primaryKey] = sched.items.filter((i: any) => i.type === "period").map((i: any) => `${i.startTimeStr} - ${i.endTimeStr}`);
-              }
+      try {
+        const parsed = updatedShiftConfigs ? JSON.parse(updatedShiftConfigs) : {};
+        parsed.operatingHours = { start: collegeHours.start, end: collegeHours.end };
+        if (parsed.custom_shift_params) {
+          const primaryKey = parsed.custom_shift_params.general ? "general" : (parsed.custom_shift_params.shift_1 ? "shift_1" : Object.keys(parsed.custom_shift_params)[0]);
+          if (primaryKey && parsed.custom_shift_params[primaryKey]) {
+            parsed.custom_shift_params[primaryKey].startTime = collegeHours.start;
+            parsed.custom_shift_params[primaryKey].endTime = collegeHours.end;
+            const sched = calculateShiftSchedule(parsed.custom_shift_params[primaryKey]);
+            if (sched && sched.items && sched.items.length > 0) {
+              parsed[primaryKey] = sched.items.filter((i: any) => i.type === "period").map((i: any) => `${i.startTimeStr} - ${i.endTimeStr}`);
             }
           }
-          updatedShiftConfigs = JSON.stringify(parsed);
-        } catch (_) { }
-      }
+        }
+        updatedShiftConfigs = JSON.stringify(parsed);
+      } catch (_) { }
 
       const payload = {
         ...activeCollege,
@@ -14698,15 +14698,22 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
     }
   };
 
-  const persistProfileEditClasses = async (updated: string[]) => {
+  const persistProfileEditClasses = async (updated: string[]): Promise<boolean> => {
+    const prev = allowedProfileEditClasses;
     setAllowedProfileEditClasses(updated);
     try {
-      await apiFetch("/api/profile-edit-policy", {
+      const res = await apiFetch("/api/profile-edit-policy", {
         method: "POST",
         body: { classes: updated }
       });
+      if (res && res.success === false) {
+        throw new Error(res.message || "Could not save the profile-edit policy.");
+      }
+      return true;
     } catch (err: any) {
+      setAllowedProfileEditClasses(prev);
       toast(err?.message || "Could not save the profile-edit policy.", "error");
+      return false;
     }
   };
 
@@ -23812,14 +23819,14 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
             const enabledClassesCount = uniqueClasses.filter(c => allowedProfileEditClasses.includes(c)).length;
             const disabledClassesCount = uniqueClasses.length - enabledClassesCount;
 
-            const handleEnableAllClasses = () => {
-              persistProfileEditClasses(uniqueClasses);
-              toast("Profile editing enabled for all cohort classes.", "success");
+            const handleEnableAllClasses = async () => {
+              const ok = await persistProfileEditClasses(uniqueClasses);
+              if (ok) toast("Profile editing enabled for all cohort classes.", "success");
             };
 
-            const handleDisableAllClasses = () => {
-              persistProfileEditClasses([]);
-              toast("Profile editing locked for all cohort classes.", "info");
+            const handleDisableAllClasses = async () => {
+              const ok = await persistProfileEditClasses([]);
+              if (ok) toast("Profile editing locked for all cohort classes.", "info");
             };
 
             return (
@@ -26192,19 +26199,53 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
           </div>
 
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              toast("Emergency Substitution deployed successfully.", "success");
-              setShowSubstitutionModal(false);
+              const fd = new FormData(e.currentTarget);
+              const dateStr = String(fd.get("targetDate") || "").trim();
+              const slotId = String(fd.get("slotId") || "").trim();
+              const targetStaffId = String(fd.get("coverMentorId") || "").trim();
+              const selectedSlot = slots.find(s => s.id === slotId);
+              const coverMentor = collegeMentors.find(m => m.id === targetStaffId);
+              if (!dateStr || !selectedSlot || !coverMentor) {
+                toast("Please select target date, slot, and cover instructor.", "warning");
+                return;
+              }
+              try {
+                const res = await apiFetch("/api/requests", {
+                  method: "POST",
+                  body: {
+                    mentorId: selectedSlot.mentorId,
+                    slotId: selectedSlot.id,
+                    dateStr,
+                    dateFormatted: dateStr,
+                    targetStaffId: coverMentor.id,
+                    targetStaffName: coverMentor.name,
+                    subjectName: selectedSlot.course,
+                    course: selectedSlot.course,
+                    classGroup: selectedSlot.classGroup || "General",
+                    requestType: "emergency_substitution",
+                    reason: `Emergency Faculty Substitution by ${currentCAM?.name || "Campus Manager"} (${selectedSlot.day} • ${selectedSlot.time})`
+                  }
+                });
+                if (!res?.success) {
+                  toast(res?.message || "Failed to deploy emergency substitution.", "error");
+                  return;
+                }
+                toast("Emergency Substitution deployed successfully.", "success");
+                setShowSubstitutionModal(false);
+              } catch (err: any) {
+                toast(err?.message || "Failed to deploy emergency substitution.", "error");
+              }
             }}
             className="space-y-4 text-xs font-semibold"
           >
-            <Input label="Target Date" type="date" required />
+            <Input name="targetDate" label="Target Date" type="date" required />
 
             <div className="space-y-1">
               <label className="text-slate-500 text-[10px] uppercase font-bold block mb-1">Period Slot to Cover</label>
-              <select aria-label="Period Slot to Cover" className="w-full p-2.5 border border-slate-200 rounded-xl bg-white text-xs cursor-pointer outline-none font-bold shadow-sm">
-                {slots.filter(s => mentors.find(m => m.id === s.mentorId)?.college_id === activeCollegeId).slice(0, 10).map(s => (
+              <select name="slotId" aria-label="Period Slot to Cover" required className="w-full p-2.5 border border-slate-200 rounded-xl bg-white text-xs cursor-pointer outline-none font-bold shadow-sm">
+                {slots.filter(s => mentors.find(m => m.id === s.mentorId)?.college_id === activeCollegeId).slice(0, 20).map(s => (
                   <option key={s.id} value={s.id}>{s.day} • {s.time} ({s.course})</option>
                 ))}
               </select>
@@ -26212,7 +26253,7 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
 
             <div className="space-y-1">
               <label className="text-slate-500 text-[10px] uppercase font-bold block mb-1">Deploy Cover Instructor</label>
-              <select aria-label="Deploy Cover Instructor" className="w-full p-2.5 border border-slate-200 rounded-xl bg-white text-xs cursor-pointer outline-none font-bold shadow-sm">
+              <select name="coverMentorId" aria-label="Deploy Cover Instructor" required className="w-full p-2.5 border border-slate-200 rounded-xl bg-white text-xs cursor-pointer outline-none font-bold shadow-sm">
                 {collegeMentors.map(m => (
                   <option key={m.id} value={m.id}>{m.name}</option>
                 ))}

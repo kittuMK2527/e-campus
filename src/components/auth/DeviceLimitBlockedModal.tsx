@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { ShieldAlert, Laptop, Smartphone, CheckCircle2, ArrowRight, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { LoadingButton } from "@/components/ui/LoadingButton";
@@ -33,6 +33,14 @@ export function DeviceLimitBlockedModal({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      setSubmitted(false);
+      setReason("");
+      setErrorMessage(null);
+    }
+  }, [open, data?.userId, data?.deviceType]);
 
   if (!open || !data) return null;
 
