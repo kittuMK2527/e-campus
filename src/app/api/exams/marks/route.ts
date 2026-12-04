@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getDb, chunkList, writeInChunks, type QueryFailure } from "@/lib/db";
 import { requireAuth } from "@/lib/authGuard";
+import { canActOnCollege, resolveKamCollegeIds } from "@/lib/requestScope";
 import { notifyRealtimeEvent } from "@/lib/realtimeServer";
 import { dispatchSystemNotification } from "@/lib/notifications";
 import { getInstitutionDateStr } from "@/lib/localDate";
@@ -19,20 +20,26 @@ const noCacheHeaders = {
 
 export async function GET(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request);
+    if (errorResponse || !auth) return errorResponse!;
     const { searchParams } = new URL(request.url);
     const examId = searchParams.get("exam_id");
     const studentId = searchParams.get("student_id");
-    const collegeId = searchParams.get("college_id");
+    let collegeId = searchParams.get("college_id");
 
     const db = await getDb();
 
     if (examId) {
+      if (auth.user.role === "student") {
+        return NextResponse.json({ success: false, message: "Students cannot view full exam rosters." }, { status: 403, headers: noCacheHeaders });
+      }
       // Fetch exam details first
       const exam = await db.get("SELECT * FROM exam_schedules WHERE id = ?", [examId]);
       if (!exam) {
         return NextResponse.json({ success: false, message: "Exam not found" }, { status: 404, headers: noCacheHeaders });
+      }
+      if ((auth.user.role === "cm" || auth.user.role === "mentor" || auth.user.role === "kam") && !(await canActOnCollege(db, auth.user, exam.college_id))) {
+        return NextResponse.json({ success: false, message: "You do not have access to this campus's exam marks." }, { status: 403, headers: noCacheHeaders });
       }
 
       const classGroup = searchParams.get("class_group");
@@ -104,6 +111,15 @@ export async function GET(request: Request) {
     }
 
     if (studentId) {
+      if (auth.user.role === "student" && studentId !== auth.user.reference_id && studentId !== auth.user.id) {
+        return NextResponse.json({ success: false, message: "You can only view your own exam marks." }, { status: 403, headers: noCacheHeaders });
+      }
+      if (auth.user.role === "cm" || auth.user.role === "mentor" || auth.user.role === "kam") {
+        const st = await db.get("SELECT college_id FROM students WHERE id = ?", [studentId]);
+        if (st && !(await canActOnCollege(db, auth.user, st.college_id))) {
+          return NextResponse.json({ success: false, message: "You do not have access to this student's marks." }, { status: 403, headers: noCacheHeaders });
+        }
+      }
       // Fetch student's marks with exam details
       const studentMarks = await db.all(
         `SELECT sem.*, es.exam_type, es.subject_name, es.subject_code, es.exam_date, es.session_time, es.max_marks, es.passing_marks, es.hall_room, es.department, es.semester
@@ -117,6 +133,28 @@ export async function GET(request: Request) {
     }
 
     // General list / CAM / KAM / Mentor query
+    if (auth.user.role === "student") {
+      return NextResponse.json({ success: false, message: "Forbidden" }, { status: 403, headers: noCacheHeaders });
+    }
+    let kamAllowedIds: string[] | null = null;
+    if (auth.user.role === "cm" || auth.user.role === "mentor") {
+      if (!auth.user.college_id) {
+        return NextResponse.json({ success: false, message: "No campus is linked to this account." }, { status: 403, headers: noCacheHeaders });
+      }
+      if (collegeId && collegeId !== "all" && !(await canActOnCollege(db, auth.user, collegeId))) {
+        return NextResponse.json({ success: false, message: "You can only view marks for your own campus." }, { status: 403, headers: noCacheHeaders });
+      }
+      collegeId = auth.user.college_id;
+    } else if (auth.user.role === "kam") {
+      kamAllowedIds = await resolveKamCollegeIds(db, auth.user);
+      if (!kamAllowedIds || kamAllowedIds.length === 0) {
+        return NextResponse.json({ success: false, message: "No campuses are linked to this account." }, { status: 403, headers: noCacheHeaders });
+      }
+      if (collegeId && collegeId !== "all" && !kamAllowedIds.includes(collegeId)) {
+        return NextResponse.json({ success: false, message: "College is outside your KAM portfolio." }, { status: 403, headers: noCacheHeaders });
+      }
+    }
+
     let allQuery = `SELECT sem.*, 
                            s.name as student_name, s.roll_number, s.classGroup, s.department as student_department,
                            es.exam_type, es.subject_name, es.subject_code, es.exam_date, es.session_time, es.max_marks, es.passing_marks, es.department as exam_department, es.semester
@@ -138,6 +176,10 @@ export async function GET(request: Request) {
         allQuery += " AND (LOWER(sem.college_id) = LOWER(?) OR LOWER(es.college_id) = LOWER(?))";
         allParams.push(collegeId, collegeId);
       }
+    } else if (kamAllowedIds) {
+      const ph = kamAllowedIds.map(() => "?").join(",");
+      allQuery += ` AND (sem.college_id IN (${ph}) OR es.college_id IN (${ph}))`;
+      allParams.push(...kamAllowedIds, ...kamAllowedIds);
     }
 
     const examType = searchParams.get("exam_type");
@@ -170,7 +212,10 @@ export async function POST(request: Request) {
     });
     if (errorResponse) return errorResponse;
 
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, message: "Invalid JSON payload" }, { status: 400 });
+    }
     const { exam_id, marks } = body;
     const evaluated_by = auth?.user?.name || body.evaluated_by || "Faculty Evaluator";
 
@@ -182,6 +227,9 @@ export async function POST(request: Request) {
     const exam = await db.get("SELECT * FROM exam_schedules WHERE id = ?", [exam_id]);
     if (!exam) {
       return NextResponse.json({ success: false, message: "Exam not found" }, { status: 404 });
+    }
+    if (auth?.user && (auth.user.role === "cm" || auth.user.role === "mentor" || auth.user.role === "kam") && !(await canActOnCollege(db, auth.user, exam.college_id))) {
+      return NextResponse.json({ success: false, message: "You cannot submit marks for another campus's exam." }, { status: 403 });
     }
 
     // ── SECURITY: Reject marks for exams that haven't taken place yet ──

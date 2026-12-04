@@ -27,21 +27,22 @@ const VALID_STUDENT_TABS = [
 
 type StudentTab = (typeof VALID_STUDENT_TABS)[number];
 
+const normalizeStudentTab = (t?: string): StudentTab => {
+  if (t === "marks") return "exams";
+  if (t === "tasks" || t === "academic-tracker") return "tracker";
+  return VALID_STUDENT_TABS.includes(t as StudentTab) ? (t as StudentTab) : "dashboard";
+};
+
 export default function StudentTabPage() {
   const params = useParams();
   const rawTab = params?.tab as string;
-  const initialTab: StudentTab = rawTab === "marks"
-    ? "exams"
-    : VALID_STUDENT_TABS.includes(rawTab as StudentTab)
-    ? (rawTab as StudentTab)
-    : "dashboard";
+  const initialTab: StudentTab = normalizeStudentTab(rawTab);
 
   const [activeTab, setActiveTab] = useState<StudentTab>(initialTab);
 
   useEffect(() => {
     if (rawTab) {
-      const resolved = rawTab === "marks" ? "exams" : (VALID_STUDENT_TABS.includes(rawTab as StudentTab) ? (rawTab as StudentTab) : "dashboard");
-      setActiveTab(resolved);
+      setActiveTab(normalizeStudentTab(rawTab));
     }
   }, [rawTab]);
 
@@ -49,8 +50,7 @@ export default function StudentTabPage() {
     const onPopState = () => {
       const parts = window.location.pathname.split("/").filter(Boolean);
       const rawFromUrl = parts[1] || "dashboard";
-      const resolved = rawFromUrl === "marks" ? "exams" : (VALID_STUDENT_TABS.includes(rawFromUrl as StudentTab) ? (rawFromUrl as StudentTab) : "dashboard");
-      setActiveTab(resolved);
+      setActiveTab(normalizeStudentTab(rawFromUrl));
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -61,7 +61,7 @@ export default function StudentTabPage() {
       window.location.href = `/student/${newTab}`;
       return;
     }
-    const resolved = newTab === "marks" ? "exams" : (VALID_STUDENT_TABS.includes(newTab as StudentTab) ? (newTab as StudentTab) : (newTab as StudentTab));
+    const resolved = normalizeStudentTab(newTab);
     setActiveTab(resolved);
     if (typeof window !== "undefined") {
       const cleanTab = newTab.split("?")[0];

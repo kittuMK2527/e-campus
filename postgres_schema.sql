@@ -1549,4 +1549,52 @@ CREATE TABLE IF NOT EXISTS semester_dates (
 );
 
 ALTER TABLE sme_users ADD COLUMN IF NOT EXISTS google_meet_link TEXT;
+ALTER TABLE courses ADD COLUMN IF NOT EXISTS google_meet_link TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS dedupe_key TEXT;
+ALTER TABLE notifications ADD COLUMN IF NOT EXISTS payload TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_user_dedupe ON notifications (LOWER(user_id), dedupe_key) WHERE dedupe_key IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS event_outbox (
+    id VARCHAR(255) PRIMARY KEY,
+    event_type VARCHAR(100) NOT NULL,
+    target_roles TEXT,
+    target_user_ids TEXT,
+    college_id VARCHAR(255),
+    payload TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS sme_evaluators (
+    id VARCHAR(255) PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    subject_group VARCHAR(255),
+    google_meet_link TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS student_concerns_log (
+    id VARCHAR(255) PRIMARY KEY,
+    student_id VARCHAR(255) NOT NULL,
+    mentor_id VARCHAR(255),
+    college_id VARCHAR(255),
+    concern_type VARCHAR(100),
+    description TEXT,
+    status VARCHAR(50) DEFAULT 'open',
+    resolved_by VARCHAR(255),
+    resolved_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS mentor_concerns_log (
+    id VARCHAR(255) PRIMARY KEY,
+    mentor_id VARCHAR(255) NOT NULL,
+    college_id VARCHAR(255),
+    concern_type VARCHAR(100),
+    description TEXT,
+    status VARCHAR(50) DEFAULT 'open',
+    resolved_by VARCHAR(255),
+    resolved_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
 

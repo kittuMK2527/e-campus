@@ -13,7 +13,7 @@ const MentorDashboard = dynamic(() => import("@/components/MentorDashboard").the
 
 const normalizeMentorTab = (t: string): string => {
   if (t === "schedule") return "timetable";
-  if (t === "approvals" || t === "leaves" || t === "leave" || t === "leave-approvals" || t === "leave_requests" || t === "handover") return "handovers";
+  if (t === "approvals" || t === "leaves" || t === "leave" || t === "leave-approvals" || t === "leave_requests" || t === "handover" || t === "student_od") return "handovers";
   if (t === "weekly-plan" || t === "weeklyplan") return "weekly_plan";
   if (t === "academic-tracker" || t === "syllabus-tracker" || t === "syllabus") return "academic_tracker";
   if (t === "my-skill-tracker" || t === "skill-tracker" || t === "clearance" || t === "my-clearance") return "my_skill_tracker";

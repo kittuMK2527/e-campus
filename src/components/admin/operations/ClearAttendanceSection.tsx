@@ -82,6 +82,7 @@ export const ClearAttendanceSection: React.FC<ClearAttendanceSectionProps> = ({
     try {
       const params = new URLSearchParams({ startDate, endDate });
       if (collegeId !== "all") params.set("collegeId", collegeId);
+      else params.set("scope", "all_colleges");
       if (dept !== "all") params.set("department", dept);
       if (classGroup !== "all") params.set("classGroup", classGroup);
 

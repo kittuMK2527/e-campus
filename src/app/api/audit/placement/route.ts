@@ -171,6 +171,12 @@ export async function GET(request: Request) {
       `${supabaseUrl}/rest/v1/campuses?select=id,name,code,is_active,cities(name)`,
       { headers, next: { revalidate: 300 } }
     );
+    if (!campusRes.ok) {
+      return NextResponse.json(
+        { success: false, message: `Placement API returned ${campusRes.status} while loading campuses.` },
+        { status: 502 }
+      );
+    }
     const campuses: CampusRow[] = await campusRes.json().catch(() => []);
 
     if (!Array.isArray(campuses) || campuses.length === 0) {

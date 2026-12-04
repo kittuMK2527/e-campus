@@ -11,7 +11,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request);
+    const { errorResponse } = await requireAuth(request, {
+      allowedRoles: ["admin", "cm", "kam", "mentor", "sme", "hr", "L and D", "program_ops"]
+    });
     if (errorResponse) return errorResponse;
 
     const gasUrl = getCalendarAppsScriptUrl();

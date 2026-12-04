@@ -466,7 +466,7 @@ export async function GET(request: Request) {
         [collegeId, collegeId]
       ).catch(() => ({ total_tasks: 0 })),
       db.get(
-        "SELECT COUNT(*) as total_entries, SUM(CASE WHEN LOWER(COALESCE(status, '')) = 'completed' OR COALESCE(marks, 0) > 0 THEN 1 ELSE 0 END) as completed_entries FROM student_academic_tracker WHERE student_id IN (SELECT id FROM students WHERE college_id = ?)",
+        "SELECT COUNT(*) as total_entries, SUM(CASE WHEN LOWER(COALESCE(attendance_status, '')) IN ('present', 'completed') OR COALESCE(total_marks, quiz_marks, assessment_marks, assignment_marks, 0) > 0 THEN 1 ELSE 0 END) as completed_entries FROM student_academic_tracker WHERE student_id IN (SELECT id FROM students WHERE college_id = ?)",
         [collegeId]
       ).catch(() => ({ total_entries: 0, completed_entries: 0 }))
     ]);

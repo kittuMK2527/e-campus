@@ -571,13 +571,22 @@ export const CamsTab: React.FC<CamsTabProps> = ({
         mode="index"
         getItemLabel={c => `${c.name} (${c.email || ""})`}
         onDeleteRange={async (itemsToDelete) => {
+          let failed = 0;
           for (const c of itemsToDelete) {
             try {
-              await app.deleteCAM(c.id);
-            } catch (_) {}
+              const res = await app.deleteCAM(c.id);
+              if (!res?.success) failed++;
+            } catch (_) {
+              failed++;
+            }
           }
-          await app.refreshData();
-          return { success: true };
+          await Promise.all([
+            app.refreshData(),
+            queryClient.invalidateQueries({ queryKey: qk.adminUsers("all") })
+          ]);
+          return failed > 0
+            ? { success: false, message: `Failed to delete ${failed} of ${itemsToDelete.length} Campus Manager(s).` }
+            : { success: true };
         }}
       />
     </div>

@@ -5,6 +5,7 @@ export const revalidate = 0;
 import { NextResponse } from "next/server";
 import { getDb, type QueryFailure } from "@/lib/db";
 import { requireAuth } from "@/lib/authGuard";
+import { canActOnCollege } from "@/lib/requestScope";
 import { ensureMigration } from "@/lib/migrations";
 import { generateId } from "@/lib/id";
 
@@ -224,11 +225,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam"] });
+    if (errorResponse || !auth) return errorResponse!;
     await ensureMigration("academic_calendar_tables");
     const db = await getDb();
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json({ success: false, message: "Invalid JSON payload" }, { status: 400 });
+    }
     const { type, data } = body;
 
     if (!type || !data) {
@@ -238,6 +242,9 @@ export async function POST(request: Request) {
     const isPg = (db as any).isPostgres;
 
     if (type === "year") {
+      if (auth.user.role !== "admin") {
+        return NextResponse.json({ success: false, message: "Only admins can add academic years." }, { status: 403 });
+      }
       const { year_name } = data;
       if (!year_name) {
         return NextResponse.json({ success: false, message: "Missing year name" }, { status: 400 });
@@ -258,6 +265,15 @@ export async function POST(request: Request) {
       const previousEvent: any = id
         ? await db.get(`SELECT date, end_date, college_id FROM academic_events WHERE id = ?`, [id]).catch(() => null)
         : null;
+      if (auth.user.role === "cm" || auth.user.role === "kam") {
+        const targetCollege = college_id || auth.user.college_id;
+        if (!(await canActOnCollege(db, auth.user, targetCollege))) {
+          return NextResponse.json({ success: false, message: "You can only manage events for your own campus/portfolio." }, { status: 403 });
+        }
+        if (previousEvent && !(await canActOnCollege(db, auth.user, previousEvent.college_id))) {
+          return NextResponse.json({ success: false, message: "You cannot modify events belonging to another campus." }, { status: 403 });
+        }
+      }
 
       if (isPg) {
         await db.run(
@@ -471,8 +487,8 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const { errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam"] });
-    if (errorResponse) return errorResponse;
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm", "kam"] });
+    if (errorResponse || !auth) return errorResponse!;
     await ensureMigration("academic_calendar_tables");
     const db = await getDb();
     const { searchParams } = new URL(request.url);
@@ -484,6 +500,9 @@ export async function DELETE(request: Request) {
     }
 
     if (type === "year") {
+      if (auth.user.role !== "admin") {
+        return NextResponse.json({ success: false, message: "Only admins can delete academic years." }, { status: 403 });
+      }
       await db.run("DELETE FROM academic_years WHERE year_name = ?", [value]);
       return NextResponse.json({ success: true, message: "Academic year deleted" });
     } else if (type === "event") {
@@ -491,6 +510,9 @@ export async function DELETE(request: Request) {
         `SELECT date, end_date, college_id FROM academic_events WHERE id = ?`,
         [value]
       ).catch(() => null);
+      if (deletedEvent && (auth.user.role === "cm" || auth.user.role === "kam") && !(await canActOnCollege(db, auth.user, deletedEvent.college_id))) {
+        return NextResponse.json({ success: false, message: "You cannot delete events belonging to another campus." }, { status: 403 });
+      }
 
       await db.run("DELETE FROM academic_events WHERE id = ?", [value]);
 

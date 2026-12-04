@@ -247,14 +247,16 @@ export async function POST(request: Request) {
     }
 
     // Normalize fields to match the legacy table shape (both aliases populated)
+    // Strip satisfaction_remarks so PostgREST does not reject unknown columns not in classroom_snaps DDL.
+    const { satisfaction_remarks, ...restPayload } = payload;
     const row: ObsPayload = {
-      ...payload,
-      class_name: payload.class_name ?? payload.department ?? null,
-      subject: payload.subject ?? payload.course_name ?? null,
-      teacher_name: payload.teacher_name ?? payload.mentor_name ?? null,
-      mentor_name: payload.mentor_name ?? payload.teacher_name ?? null,
-      comments: payload.comments ?? payload.notes ?? null,
-      notes: payload.notes ?? payload.comments ?? null
+      ...restPayload,
+      class_name: restPayload.class_name ?? restPayload.department ?? null,
+      subject: restPayload.subject ?? restPayload.course_name ?? null,
+      teacher_name: restPayload.teacher_name ?? restPayload.mentor_name ?? null,
+      mentor_name: restPayload.mentor_name ?? restPayload.teacher_name ?? null,
+      comments: restPayload.comments ?? restPayload.notes ?? satisfaction_remarks ?? null,
+      notes: restPayload.notes ?? restPayload.comments ?? satisfaction_remarks ?? null
     };
 
     let endPhotoStored = !row.photo_end_url;

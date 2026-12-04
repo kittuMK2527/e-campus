@@ -40,7 +40,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    await requireRole(request, "admin", "cm");
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm"] });
+    if (errorResponse || !auth) return errorResponse!;
     const formData = await request.formData();
     const rawCollegeId = String(formData.get("collegeId") || "");
     const collegeId = safeCollegeId(rawCollegeId);
@@ -48,6 +49,9 @@ export async function POST(request: Request) {
 
     if (!collegeId) {
       return NextResponse.json({ success: false, message: "Missing or invalid collegeId" }, { status: 400 });
+    }
+    if (auth.user.role === "cm" && (!auth.user.college_id || auth.user.college_id !== collegeId)) {
+      return NextResponse.json({ success: false, message: "You can only manage the logo for your own campus." }, { status: 403 });
     }
     if (!logo || typeof logo === "string") {
       return NextResponse.json({ success: false, message: "Missing logo file" }, { status: 400 });
@@ -74,11 +78,15 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    await requireRole(request, "admin", "cm");
+    const { auth, errorResponse } = await requireAuth(request, { allowedRoles: ["admin", "cm"] });
+    if (errorResponse || !auth) return errorResponse!;
     const { searchParams } = new URL(request.url);
     const collegeId = safeCollegeId(searchParams.get("collegeId") || "");
     if (!collegeId) {
       return NextResponse.json({ success: false, message: "Missing or invalid collegeId" }, { status: 400 });
+    }
+    if (auth.user.role === "cm" && (!auth.user.college_id || auth.user.college_id !== collegeId)) {
+      return NextResponse.json({ success: false, message: "You can only remove the logo for your own campus." }, { status: 403 });
     }
     const p = path.join(LOGOS_DIR, `${collegeId}.png`);
     if (fs.existsSync(p)) fs.unlinkSync(p);

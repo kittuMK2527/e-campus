@@ -149,18 +149,27 @@ export async function POST(request: Request) {
       requestType === "late_attendance" ||
       requestType === "late_punch" ||
       requestType === "acad_log_edit" ||
-      requestType === "exam_mark_edit" ||
+      requestType === "exam_marks_edit" ||
       (typeof reason === "string" && reason.toLowerCase().startsWith("late attendance"));
 
     if (isMetaRequest) {
       // Check for duplicate pending or approved requests for this slot and date
-      const existingReq = await db.get(
-        `SELECT id, status, reason, timestamp, request_type, dateStr, slotId, targetStaffName, targetStaffId FROM handover_requests 
-         WHERE requestorId = ? AND slotId = ? AND dateStr = ? 
-         AND status IN ('pending', 'pending_cm', 'pending_cam', 'approved') 
-         ORDER BY timestamp DESC LIMIT 1`,
-        mentorId, slotId, dateStr
-      );
+      // For exam_marks_edit, scope deduplication per student (targetStaffId) so multiple students in one exam can be edited.
+      const existingReq = requestType === "exam_marks_edit" && normalizedTargetStaffId
+        ? await db.get(
+            `SELECT id, status, reason, timestamp, request_type, dateStr, slotId, targetStaffName, targetStaffId FROM handover_requests 
+             WHERE requestorId = ? AND slotId = ? AND dateStr = ? AND targetStaffId = ?
+             AND status IN ('pending', 'pending_cm', 'pending_cam', 'approved') 
+             ORDER BY timestamp DESC LIMIT 1`,
+            mentorId, slotId, dateStr, normalizedTargetStaffId
+          )
+        : await db.get(
+            `SELECT id, status, reason, timestamp, request_type, dateStr, slotId, targetStaffName, targetStaffId FROM handover_requests 
+             WHERE requestorId = ? AND slotId = ? AND dateStr = ? 
+             AND status IN ('pending', 'pending_cm', 'pending_cam', 'approved') 
+             ORDER BY timestamp DESC LIMIT 1`,
+            mentorId, slotId, dateStr
+          );
       if (existingReq) {
         return NextResponse.json({
           success: false,
