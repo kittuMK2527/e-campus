@@ -12,6 +12,7 @@ const KAMDashboard = dynamic(() => import("@/components/KAMDashboard").then(m =>
 });
 
 const normalizeKamTab = (t: string): string => {
+  if (t === "schedule") return "timetable";
   if (t === "approvals" || t === "leave-approvals" || t === "requests") return "handovers";
   return t;
 };

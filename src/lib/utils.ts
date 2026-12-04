@@ -27,7 +27,8 @@ const ROLE_HOME_PATHS: Record<string, string> = {
   sme: "/sme/overview",
   fee_manager: "/fee-manager/overview",
   hr: "/hr",
-  "L and D": "/l-and-d"
+  "L and D": "/l-and-d",
+  program_ops: "/profile"
 };
 
 /** Client-safe role normalization (mirrors authGuard.normalizeRole). */

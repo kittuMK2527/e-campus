@@ -235,7 +235,12 @@ export function DashboardLayout({ children, requiredRole, hideFloatingFeedback =
         });
 
         // Trigger welcome OS notification
-        const scheduleLink = currentRole ? `/${currentRole === "L and D" ? "l-and-d" : currentRole}/schedule` : "/";
+        const normRole = currentRole ? normalizeRoleValue(currentRole) : null;
+        const scheduleLink = normRole && ["cm", "mentor", "student", "kam"].includes(normRole)
+          ? `/${normRole}/schedule`
+          : currentRole
+            ? getRoleHomePath(currentRole)
+            : "/";
         const systemNotifSent = await sendDeviceSystemNotification({
           title: "Notifications Active!",
           message: "You will now receive instant alerts from FACE Prep E-Campus on this device.",
