@@ -1585,7 +1585,7 @@ export const CampusWizardDialog: React.FC<CampusWizardDialogProps> = ({
                             <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-amber-500/20 rounded-xl p-2.5 shadow-lg z-30 space-y-1.5 animate-fadeIn">
                               <div className="text-[9px] font-black text-gray-400 uppercase tracking-wider px-1">Quick Clock Presets</div>
                               <div className="grid grid-cols-1 sm:grid-cols-4 gap-1">
-                                {["08:00 AM", "08:30 AM", "09:00 AM", "09:30 AM", "10:00 AM", "01:00 PM", "01:30 PM", "02:00 PM"].map(timePreset => (
+                                {["07:30 AM", "08:00 AM", "08:30 AM", "09:00 AM", "09:30 AM", "10:00 AM", "01:00 PM", "01:30 PM", "02:00 PM", "05:00 PM", "06:00 PM", "09:30 PM"].map(timePreset => (
                                   <button
                                     key={timePreset}
                                     type="button"

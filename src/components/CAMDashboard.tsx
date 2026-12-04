@@ -11030,6 +11030,7 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
   const [genSelectedCourse, setGenSelectedCourse] = useState("");
   const [genSelectedSemester, setGenSelectedSemester] = useState("Semester 1");
   const [genClassGroup, setGenClassGroup] = useState("");
+  const [genSection, setGenSection] = useState("");
   const [genRoom, setGenRoom] = useState("");
   const [genShift, setGenShift] = useState<"shift_1" | "shift_2" | "general">("general");
   const [genStep, setGenStep] = useState<1 | 2 | 3>(1);
@@ -17849,6 +17850,32 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
                               </>
                             );
                           })()}
+
+                          <div className="md:col-span-2 space-y-1">
+                            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Section (Optional)</label>
+                            <select
+                              aria-label="Section"
+                              value={genSection}
+                              onChange={e => {
+                                const sec = e.target.value;
+                                setGenSection(sec);
+                                setGenClassGroup(prev => {
+                                  const cleaned = prev.replace(/\s*-\s*Section\s+[A-Z0-9]+/i, "");
+                                  if (!sec) return cleaned;
+                                  return cleaned.includes(" (")
+                                    ? cleaned.replace(" (", ` - Section ${sec} (`)
+                                    : `${cleaned} - Section ${sec}`;
+                                });
+                              }}
+                              className="w-full p-2.5 border border-slate-200 rounded-xl bg-white text-xs font-semibold focus:ring-1 focus:ring-amber-500 outline-none shadow-sm"
+                            >
+                              <option value="">All / No Section</option>
+                              <option value="A">Section A</option>
+                              <option value="B">Section B</option>
+                              <option value="C">Section C</option>
+                              <option value="D">Section D</option>
+                            </select>
+                          </div>
 
                           <div className="md:col-span-2 space-y-1">
                             <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Class Group (Cohort Name)</label>
