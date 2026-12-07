@@ -1413,6 +1413,27 @@ const migrations: Migration[] = [
         );
       `).catch((err: any) => console.warn("[migrations] student_assessment_tracking error:", err?.message || err));
     }
+  },
+  {
+    name: "student_profile_skills_and_roles",
+    run: async (db) => {
+      const isPg = (db as any).isPostgres;
+      if (isPg) {
+        await db.exec(`
+          ALTER TABLE students ADD COLUMN IF NOT EXISTS technical_skills TEXT;
+          ALTER TABLE students ADD COLUMN IF NOT EXISTS interested_roles TEXT;
+          ALTER TABLE students ADD COLUMN IF NOT EXISTS hall_ticket VARCHAR(50);
+        `).catch((err: any) => console.warn("[migrations] student_profile_skills_and_roles error:", err?.message || err));
+      } else {
+        for (const stmt of [
+          "ALTER TABLE students ADD COLUMN technical_skills TEXT;",
+          "ALTER TABLE students ADD COLUMN interested_roles TEXT;",
+          "ALTER TABLE students ADD COLUMN hall_ticket VARCHAR(50);"
+        ]) {
+          await db.exec(stmt).catch(() => {});
+        }
+      }
+    }
   }
 ];
 

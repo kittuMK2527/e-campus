@@ -219,7 +219,10 @@ CREATE TABLE IF NOT EXISTS students (
     mother_name VARCHAR(255),
     father_name VARCHAR(255),
     pan_number VARCHAR(100),
-    correction_count INTEGER DEFAULT 0
+    correction_count INTEGER DEFAULT 0,
+    technical_skills TEXT,
+    interested_roles TEXT,
+    hall_ticket VARCHAR(50)
 );
 
 CREATE TABLE IF NOT EXISTS users (
