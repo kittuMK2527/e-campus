@@ -3,6 +3,7 @@ export const maxDuration = 60;
 import { NextResponse } from "next/server";
 import { getDb, type QueryFailure } from "@/lib/db";
 import { requireAuth, Role } from "@/lib/authGuard";
+import { ensureMigration } from "@/lib/migrations";
 import { generateId } from "@/lib/id";
 
 // Courses are campus configuration, and DELETE cascades into slots, mentors,
@@ -25,6 +26,7 @@ export async function GET(request: Request) {
     const { errorResponse } = await requireCourseConfigAccess(request);
     if (errorResponse) return errorResponse;
 
+    await ensureMigration("courses_and_departments_college_id_sync");
     const db = await getDb();
     const { searchParams } = new URL(request.url);
     const collegeId = searchParams.get("college_id");
@@ -49,6 +51,7 @@ export async function POST(request: Request) {
     const { errorResponse } = await requireCourseConfigAccess(request);
     if (errorResponse) return errorResponse;
 
+    await ensureMigration("courses_and_departments_college_id_sync");
     const db = await getDb();
     const body = await request.json();
     const { name, college_id, code, description, established_year, status, years, start_date, end_date, start_year, end_year, default_room, default_shift, shift_based, sections, incharge_mentor_id, incharge_mentor_name } = body;
@@ -384,6 +387,7 @@ export async function PUT(request: Request) {
     const { errorResponse } = await requireCourseConfigAccess(request);
     if (errorResponse) return errorResponse;
 
+    await ensureMigration("courses_and_departments_college_id_sync");
     const db = await getDb();
     const body = await request.json();
     const { id, name, college_id, code, description, established_year, status, years, start_date, end_date, start_year, end_year, default_room, default_shift, shift_based, sections, incharge_mentor_id, incharge_mentor_name } = body;
@@ -608,6 +612,7 @@ export async function DELETE(request: Request) {
     const { errorResponse } = await requireCourseConfigAccess(request);
     if (errorResponse) return errorResponse;
 
+    await ensureMigration("courses_and_departments_college_id_sync");
     const db = await getDb();
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");

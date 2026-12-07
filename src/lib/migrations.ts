@@ -1334,6 +1334,47 @@ const migrations: Migration[] = [
         ALTER TABLE sme_users ADD COLUMN IF NOT EXISTS google_meet_link TEXT;
       `).catch((err: any) => console.warn("[migrations] push_subscriptions_and_semester_dates error:", err?.message || err));
     }
+  },
+  {
+    name: "courses_and_departments_college_id_sync",
+    run: async (db) => {
+      const isPg = (db as any).isPostgres;
+      if (isPg) {
+        await db.exec(`
+          ALTER TABLE courses ADD COLUMN IF NOT EXISTS college_id VARCHAR(255);
+          ALTER TABLE courses ADD COLUMN IF NOT EXISTS incharge_mentor_id TEXT;
+          ALTER TABLE courses ADD COLUMN IF NOT EXISTS incharge_mentor_name TEXT;
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS college_id VARCHAR(255);
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS code VARCHAR(100);
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS description TEXT;
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'Active';
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS years INTEGER DEFAULT 4;
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS start_year VARCHAR(50);
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS end_year VARCHAR(50);
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS shift_based INTEGER DEFAULT 0;
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS incharge_mentor_id TEXT;
+          ALTER TABLE departments ADD COLUMN IF NOT EXISTS incharge_mentor_name TEXT;
+        `).catch((err: any) => console.warn("[migrations] courses_and_departments_college_id_sync error:", err?.message || err));
+      } else {
+        for (const stmt of [
+          "ALTER TABLE courses ADD COLUMN college_id VARCHAR(255);",
+          "ALTER TABLE courses ADD COLUMN incharge_mentor_id TEXT;",
+          "ALTER TABLE courses ADD COLUMN incharge_mentor_name TEXT;",
+          "ALTER TABLE departments ADD COLUMN college_id VARCHAR(255);",
+          "ALTER TABLE departments ADD COLUMN code VARCHAR(100);",
+          "ALTER TABLE departments ADD COLUMN description TEXT;",
+          "ALTER TABLE departments ADD COLUMN status VARCHAR(50) DEFAULT 'Active';",
+          "ALTER TABLE departments ADD COLUMN years INTEGER DEFAULT 4;",
+          "ALTER TABLE departments ADD COLUMN start_year VARCHAR(50);",
+          "ALTER TABLE departments ADD COLUMN end_year VARCHAR(50);",
+          "ALTER TABLE departments ADD COLUMN shift_based INTEGER DEFAULT 0;",
+          "ALTER TABLE departments ADD COLUMN incharge_mentor_id TEXT;",
+          "ALTER TABLE departments ADD COLUMN incharge_mentor_name TEXT;"
+        ]) {
+          await db.exec(stmt).catch(() => {});
+        }
+      }
+    }
   }
 ];
 
