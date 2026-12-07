@@ -1455,6 +1455,19 @@ const migrations: Migration[] = [
         }
       }
     }
+  },
+  {
+    name: "student_profile_no_code_app",
+    run: async (db) => {
+      const isPg = (db as any).isPostgres;
+      if (isPg) {
+        await db.exec(`
+          ALTER TABLE students ADD COLUMN IF NOT EXISTS no_code_app VARCHAR(100);
+        `).catch((err: any) => console.warn("[migrations] student_profile_no_code_app error:", err?.message || err));
+      } else {
+        await db.exec("ALTER TABLE students ADD COLUMN no_code_app VARCHAR(100);").catch(() => {});
+      }
+    }
   }
 ];
 

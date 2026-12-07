@@ -225,7 +225,8 @@ CREATE TABLE IF NOT EXISTS students (
     hall_ticket VARCHAR(50),
     community VARCHAR(100),
     caste VARCHAR(100),
-    personal_email VARCHAR(255)
+    personal_email VARCHAR(255),
+    no_code_app VARCHAR(100)
 );
 
 CREATE TABLE IF NOT EXISTS users (
