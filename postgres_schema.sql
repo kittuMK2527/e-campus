@@ -1598,3 +1598,37 @@ CREATE TABLE IF NOT EXISTS mentor_concerns_log (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- ── Student Assessment Tracking (matches Google Sheet assessment breakdown) ────────────────
+CREATE TABLE IF NOT EXISTS student_assessment_summaries (
+    id VARCHAR(255) PRIMARY KEY,
+    student_id VARCHAR(255),
+    roll_number VARCHAR(100) NOT NULL,
+    student_name VARCHAR(255) NOT NULL,
+    email VARCHAR(255),
+    college_id VARCHAR(255),
+    semester VARCHAR(50),
+    total_questions INTEGER DEFAULT 0,
+    questions_solved INTEGER DEFAULT 0,
+    questions_right INTEGER DEFAULT 0,
+    questions_wrong INTEGER DEFAULT 0,
+    overall_accuracy_pct NUMERIC(6,2) DEFAULT 0,
+    overall_average_pct NUMERIC(6,2) DEFAULT 0,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (roll_number, semester)
+);
+
+CREATE TABLE IF NOT EXISTS student_assessment_scores (
+    id VARCHAR(255) PRIMARY KEY,
+    summary_id VARCHAR(255) NOT NULL,
+    student_id VARCHAR(255),
+    roll_number VARCHAR(100) NOT NULL,
+    assessment_name VARCHAR(255) NOT NULL,
+    assessment_date VARCHAR(50),
+    total_questions INTEGER DEFAULT 0,
+    questions_solved INTEGER DEFAULT 0,
+    questions_right INTEGER DEFAULT 0,
+    marks_pct NUMERIC(6,2) DEFAULT 0,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (roll_number, assessment_name)
+);
+
