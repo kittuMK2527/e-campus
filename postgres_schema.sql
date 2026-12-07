@@ -222,7 +222,10 @@ CREATE TABLE IF NOT EXISTS students (
     correction_count INTEGER DEFAULT 0,
     technical_skills TEXT,
     interested_roles TEXT,
-    hall_ticket VARCHAR(50)
+    hall_ticket VARCHAR(50),
+    community VARCHAR(100),
+    caste VARCHAR(100),
+    personal_email VARCHAR(255)
 );
 
 CREATE TABLE IF NOT EXISTS users (

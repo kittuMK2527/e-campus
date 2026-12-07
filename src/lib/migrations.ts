@@ -1434,6 +1434,27 @@ const migrations: Migration[] = [
         }
       }
     }
+  },
+  {
+    name: "student_profile_community_and_email",
+    run: async (db) => {
+      const isPg = (db as any).isPostgres;
+      if (isPg) {
+        await db.exec(`
+          ALTER TABLE students ADD COLUMN IF NOT EXISTS community VARCHAR(100);
+          ALTER TABLE students ADD COLUMN IF NOT EXISTS caste VARCHAR(100);
+          ALTER TABLE students ADD COLUMN IF NOT EXISTS personal_email VARCHAR(255);
+        `).catch((err: any) => console.warn("[migrations] student_profile_community_and_email error:", err?.message || err));
+      } else {
+        for (const stmt of [
+          "ALTER TABLE students ADD COLUMN community VARCHAR(100);",
+          "ALTER TABLE students ADD COLUMN caste VARCHAR(100);",
+          "ALTER TABLE students ADD COLUMN personal_email VARCHAR(255);"
+        ]) {
+          await db.exec(stmt).catch(() => {});
+        }
+      }
+    }
   }
 ];
 
