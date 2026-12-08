@@ -1481,6 +1481,19 @@ const migrations: Migration[] = [
         await db.exec("ALTER TABLE students ADD COLUMN school_name TEXT;").catch(() => {});
       }
     }
+  },
+  {
+    name: "mentor_weekly_plans_email",
+    run: async (db) => {
+      const isPg = (db as any).isPostgres;
+      if (isPg) {
+        await db.exec(`
+          ALTER TABLE mentor_weekly_plans ADD COLUMN IF NOT EXISTS mentor_email VARCHAR(255);
+        `).catch((err: any) => console.warn("[migrations] mentor_weekly_plans_email error:", err?.message || err));
+      } else {
+        await db.exec("ALTER TABLE mentor_weekly_plans ADD COLUMN mentor_email VARCHAR(255);").catch(() => {});
+      }
+    }
   }
 ];
 

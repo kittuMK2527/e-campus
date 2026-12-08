@@ -1244,6 +1244,7 @@ CREATE TABLE IF NOT EXISTS mentor_weekly_plans (
     college_id VARCHAR(255) NOT NULL,
     mentor_id VARCHAR(255) NOT NULL,
     mentor_name VARCHAR(255),
+    mentor_email VARCHAR(255),
     department VARCHAR(255),
     subject VARCHAR(255) NOT NULL,
     class_group VARCHAR(255) NOT NULL,
