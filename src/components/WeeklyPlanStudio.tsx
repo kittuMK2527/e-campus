@@ -1664,7 +1664,7 @@ export const MentorWeeklyPlanStudio: React.FC<MentorWeeklyPlanStudioProps> = ({
                       Week {p.week_number}
                     </span>
                     <span className={`text-[9px] font-black uppercase px-1.5 py-0.2 rounded border ${statusColors[p.status] || "bg-slate-100 text-slate-600 border-slate-200"}`}>
-                      {p.status === "Verified" ? "Approved" : p.status}
+                      {p.status === "Verified" ? "Verified" : p.status}
                     </span>
                   </div>
                   <div className="text-[10px] text-slate-400 font-medium mt-1 truncate">
@@ -2020,7 +2020,7 @@ export const MentorWeeklyPlanStudio: React.FC<MentorWeeklyPlanStudioProps> = ({
                           p.status === "Submitted" ? "bg-amber-100 text-amber-800" :
                           "bg-slate-100 text-slate-600"
                         }`}>
-                          {p.status === "Verified" ? "Approved" : p.status}
+                          {p.status === "Verified" ? "Verified" : p.status}
                         </span>
                       </TableCell>
                       <TableCell className="py-2.5 px-3 text-slate-600 text-xs max-w-xs truncate">
