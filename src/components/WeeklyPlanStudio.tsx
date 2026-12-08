@@ -82,6 +82,7 @@ export interface WeeklyPlanRecord {
   college_id: string;
   mentor_id: string;
   mentor_name?: string;
+  mentor_email?: string;
   department?: string;
   subject: string;
   class_group: string;
@@ -2143,7 +2144,7 @@ export const WeeklyPlanViewer: React.FC<WeeklyPlanViewerProps> = ({
       }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const matchMentor = (p.mentor_name || "").toLowerCase().includes(q);
+        const matchMentor = (p.mentor_name || "").toLowerCase().includes(q) || (p.mentor_email || "").toLowerCase().includes(q);
         const matchSubj = (p.subject || "").toLowerCase().includes(q);
         const matchClass = (p.class_group || "").toLowerCase().includes(q);
         const matchDept = (p.department || "").toLowerCase().includes(q);
@@ -2588,7 +2589,12 @@ export const WeeklyPlanViewer: React.FC<WeeklyPlanViewerProps> = ({
                         )}
                       </TableCell>
                       <TableCell className="p-3.5">
-                        <div className="font-extrabold text-slate-900">{plan.mentor_name || "Unassigned"}</div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-extrabold text-slate-900">{plan.mentor_name || "Unassigned"}</span>
+                          {plan.mentor_email && (
+                            <span className="text-[11px] font-medium text-slate-500">({plan.mentor_email})</span>
+                          )}
+                        </div>
                         <div className="text-[10px] text-slate-400">{plan.mentor_id}</div>
                       </TableCell>
                       <TableCell className="p-3.5">
