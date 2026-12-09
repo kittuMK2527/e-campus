@@ -14452,11 +14452,12 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
     const deptMentors = collegeMentors.filter((m) => isMentorInProgram(m, targetDept, collegeSlots, collegeSubjects));
 
     const initialAllocations = semSubjects.map((s) => {
-      // Find matching mentor
-      const matchedMentor = deptMentors.find((m) => {
-        const subs = m.subjects ? m.subjects.split(/\n|\/|,|;/).map((sub) => sub.trim()) : [];
-        return subs.some((subName) => isSubjectNameMatch(s.name, subName));
-      });
+      // Find matching mentor (check deptMentors first, then any collegeMentor teaching this subject)
+      const matchesSubject = (m: any) => {
+        const subs = m.subjects ? m.subjects.split(/\n|,|;/).map((sub: string) => sub.trim()).filter(Boolean) : [];
+        return subs.some((subName: string) => isSubjectNameMatch(s.name, subName));
+      };
+      const matchedMentor = deptMentors.find(matchesSubject) || collegeMentors.find(matchesSubject);
 
       return {
         subjectId: s.id,
@@ -17948,7 +17949,7 @@ export const CAMDashboard: React.FC<CAMDashboardProps> = ({
 
                                   // Tier 1: mentors whose subjects field matches this exact subject name
                                   const subjectMentors = collegeMentors.filter(m => {
-                                    const subs = m.subjects ? m.subjects.split(/\n|\/|,|;/).map((sub) => sub.trim()) : [];
+                                    const subs = m.subjects ? m.subjects.split(/\n|,|;/).map((sub) => sub.trim()).filter(Boolean) : [];
                                     return subs.some((subName) => isSubjectNameMatch(a.subjectName, subName));
                                   });
 
