@@ -2099,6 +2099,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
 
   const [trackerDept, setTrackerDept] = useState<string>("");
   const [trackerSem, setTrackerSem] = useState<string>("");
+  const [trackerSection, setTrackerSection] = useState<string>("ALL");
   const [trackerClassGroup, setTrackerClassGroup] = useState<string>("");
   const [trackerSubject, setTrackerSubject] = useState<string>("");
   const [trackerWeek, setTrackerWeek] = useState<number>(1);
@@ -3907,8 +3908,14 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
         }
       }
       return false;
+    }).filter(s => {
+      if (!trackerSection || trackerSection === "ALL") return true;
+      const rawSec = (s.section || "").trim();
+      const cgMatch = (s.classGroup || "").match(/(?:section\s*|-\s*)([a-z0-9]+)\s*(?:\(|$)/i);
+      const stSec = (rawSec || (cgMatch ? cgMatch[1] : "")).trim().toUpperCase();
+      return stSec === trackerSection.trim().toUpperCase();
     });
-  }, [activeTab, students, currentMentor, trackerDept, trackerSem, coursesList, mentorClasses, subjectsList, mySlots]);
+  }, [activeTab, students, currentMentor, trackerDept, trackerSem, trackerSection, coursesList, mentorClasses, subjectsList, mySlots]);
 
   // --- Attendance Tab Memoizations — lifts IIFE work out of JSX ---
   // Match by slot ownership — markedBy is optional so we match slotId to mentor's slots
@@ -7905,7 +7912,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
               {/* Interactive 4-Dropdown Selector Bar: Department -> Semester -> Subject -> Week */}
               <div className="bg-white border border-slate-100 rounded-2xl p-5 shadow-card font-sans">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 flex-1">
                     {/* 1. Department */}
                     <div className="space-y-1">
                       <label className="text-[10px] text-slate-500 font-extrabold uppercase tracking-wider block">Department</label>
@@ -7915,6 +7922,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                           const newDept = e.target.value;
                           setTrackerDept(newDept);
                           setTrackerSem("");
+                          setTrackerSection("ALL");
                           setTrackerSubject("");
                           // Sync trackerClassGroup to best matching mentor class group
                           const bestMatch = mentorClasses.find(c => c.toLowerCase().includes(newDept.toLowerCase()));
@@ -7935,6 +7943,7 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                         onChange={(e) => {
                           const newSem = e.target.value;
                           setTrackerSem(newSem);
+                          setTrackerSection("ALL");
                           setTrackerSubject("");
                           // Sync trackerClassGroup to best matching mentor class group
                           const semNum = newSem.replace(/\D/g, "");
@@ -7951,7 +7960,47 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
                       </select>
                     </div>
 
-                    {/* 3. Subject */}
+                    {/* 3. Section (from DB students) */}
+                    {(() => {
+                      const cLower = activeDept.trim().toLowerCase();
+                      const cCodeLower = (selectedCourseObj?.code || "").trim().toLowerCase();
+                      const dbSections = Array.from(new Set(
+                        students
+                          .filter(s => {
+                            if (s.college_id && currentMentor?.college_id && s.college_id !== currentMentor.college_id) return false;
+                            const sDept = (s.department || "").trim();
+                            const sClass = (s.classGroup || "").trim();
+                            return sDept.toLowerCase() === cLower ||
+                              sDept.replace(/^[ivx]+\s+/i, "").toLowerCase() === cLower ||
+                              sClass.toLowerCase().startsWith(cLower) ||
+                              sClass.toLowerCase().includes(cLower) ||
+                              (cCodeLower && (sDept.toLowerCase() === cCodeLower || sClass.toLowerCase().includes(cCodeLower)));
+                          })
+                          .map(s => {
+                            const rawSec = (s.section || "").trim();
+                            const cgMatch = (s.classGroup || "").match(/(?:section\s*|-\s*)([a-z0-9]+)\s*(?:\(|$)/i);
+                            return (rawSec || (cgMatch ? cgMatch[1] : "")).trim().toUpperCase();
+                          })
+                          .filter(Boolean)
+                      )).sort();
+                      const activeSec = trackerSection && (trackerSection === "ALL" || dbSections.includes(trackerSection)) ? trackerSection : "ALL";
+                      return (
+                        <div className="space-y-1">
+                          <label className="text-[10px] text-slate-500 font-extrabold uppercase tracking-wider block">Section</label>
+                          <select
+                            value={activeSec}
+                            onChange={(e) => setTrackerSection(e.target.value)}
+                            className="w-full text-xs font-semibold px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/20 bg-white dark:bg-[#181820] text-slate-800 dark:text-slate-100 cursor-pointer"
+                            aria-label="Section"
+                          >
+                            <option value="ALL">All Sections</option>
+                            {dbSections.map(sec => <option key={sec} value={sec}>Section {sec}</option>)}
+                          </select>
+                        </div>
+                      );
+                    })()}
+
+                    {/* 4. Subject */}
                     <div className="space-y-1">
                       <label className="text-[10px] text-slate-500 font-extrabold uppercase tracking-wider block">Subject</label>
                       <select
