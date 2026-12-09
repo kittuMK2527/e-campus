@@ -13,12 +13,26 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 function hasMatchingVerifiedPlan(plans: any[], slot: any, dateStr: string): boolean {
-  const normalize = (value: unknown) => String(value || "").toLowerCase().replace(/\s+/g, "");
+  const normalize = (value: unknown) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const slotCourse = normalize(slot.course);
+  const slotClass = normalize(slot.classGroup || slot.classgroup);
+
   return plans.some(plan => {
-    if (normalize(plan.subject) !== normalize(slot.course)) return false;
-    const planClass = normalize(plan.class_group).replace(/[^a-z0-9]/g, "");
-    const slotClass = normalize(slot.classGroup || slot.classgroup).replace(/[^a-z0-9]/g, "");
-    if (!planClass || planClass !== slotClass) return false;
+    const planSubject = normalize(plan.subject);
+    if (!planSubject || !slotCourse || (planSubject !== slotCourse && !planSubject.includes(slotCourse) && !slotCourse.includes(planSubject))) {
+      return false;
+    }
+
+    const planClass = normalize(plan.class_group);
+    const isDefaultCohort = planClass === "defaultcohort" || planClass === "";
+    const classMatches = isDefaultCohort || !slotClass || planClass === slotClass || planClass.includes(slotClass) || slotClass.includes(planClass);
+    if (!classMatches) return false;
+
+    const startStr = plan.start_date ? String(plan.start_date).slice(0, 10) : "";
+    const endStr = plan.end_date ? String(plan.end_date).slice(0, 10) : "";
+    const inPlanRange = (!startStr || dateStr >= startStr) && (!endStr || dateStr <= endStr);
+    if (inPlanRange) return true;
+
     let tasks: any[] = [];
     try {
       tasks = typeof plan.session_plan === "string" ? JSON.parse(plan.session_plan) : (plan.session_plan || []);
@@ -27,10 +41,7 @@ function hasMatchingVerifiedPlan(plans: any[], slot: any, dateStr: string): bool
     }
     return tasks.some(task => {
       const taskDate = task.date ? String(task.date).slice(0, 10) : "";
-      const inRange = taskDate
-        ? taskDate === dateStr
-        : plan.start_date && plan.end_date && dateStr >= String(plan.start_date).slice(0, 10) && dateStr <= String(plan.end_date).slice(0, 10);
-      return Boolean(inRange && normalize(task.periodSlot) === normalize(slot.time) && String(task.topic || "").trim());
+      return taskDate === dateStr && String(task.topic || "").trim().length > 0;
     });
   });
 }
@@ -738,6 +749,15 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { success: false, message: "A matching SME-verified weekly plan is required before marking attendance for this regular class." },
           { status: 422 }
+        );
+      }
+
+      // Block future-date attendance marking for non-admin users
+      const serverTodayStr = getInstitutionDateStr();
+      if (dateStr > serverTodayStr) {
+        return NextResponse.json(
+          { success: false, message: `Attendance cannot be marked for future dates (${dateStr}).` },
+          { status: 400 }
         );
       }
 
