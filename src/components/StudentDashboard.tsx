@@ -715,7 +715,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       if (isCohortMatching(s.classGroup, currentStudent.classGroup, coursesList, subjectsList)) return true;
     }
 
-    // B. Department and semester fallback matching
+    // B. Department, semester, section, and shift fallback matching
     const studentDept = currentStudent.department || "";
     const studentSem = currentStudent.semester || (currentStudent.classGroup ? currentStudent.classGroup.match(/Semester\s*\d+/i)?.[0] : "") || "";
 
@@ -726,13 +726,24 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       const dMatch = studentDept.toLowerCase().trim() === slotDept.toLowerCase().trim() ||
         getDeptFromClassGroup(studentDept).toLowerCase() === getDeptFromClassGroup(slotDept).toLowerCase();
       const sMatch = studentSem.toLowerCase().trim() === slotSem.toLowerCase().trim();
-      if (dMatch && sMatch) return true;
-    }
+      if (dMatch && sMatch) {
+        const extractSec = (cg?: string, sec?: string) => {
+          const explicit = (sec || "").trim().toUpperCase();
+          if (explicit) return explicit;
+          const m = (cg || "").match(/(?:section\s*|-\s*)([a-z0-9]+)\s*(?:\(|$)/i);
+          return m ? m[1].trim().toUpperCase() : "";
+        };
+        const stSec = extractSec(currentStudent.classGroup, currentStudent.section);
+        const slSec = extractSec(s.classGroup);
+        if (stSec && slSec && stSec !== slSec) return false;
 
-    // C. Subject match fallback: slot course matches one of student's semester subjects
-    if (s.course && studentClassDetails?.sem) {
-      const isSubjMatch = studentSubjects.some(sub => isSubjectNameMatch(sub.name, s.course));
-      if (isSubjMatch) return true;
+        const stShift = (currentStudent.shift || "").trim().toLowerCase();
+        const slShift = (s.shift || "").trim().toLowerCase();
+        if (stShift && slShift && stShift !== "general" && slShift !== "general" && stShift !== slShift) {
+          return false;
+        }
+        return true;
+      }
     }
 
     return false;
