@@ -2263,9 +2263,9 @@ export const MentorDashboard: React.FC<MentorDashboardProps> = ({
     return mentorSubjects;
   }, [trackerClassGroup, currentMentor, slots, mentorSubjects, subjectsList]);
 
-  // Keep trackerSubject in sync whenever trackerClassGroup changes
+  // Only auto-select the first subject when trackerSubject is empty (never overwrite a mentor's manual selection on background refresh)
   useEffect(() => {
-    if (filteredMentorSubjects.length > 0 && !filteredMentorSubjects.includes(trackerSubject)) {
+    if (filteredMentorSubjects.length > 0 && !trackerSubject) {
       setTrackerSubject(filteredMentorSubjects[0]);
     }
   }, [trackerClassGroup, filteredMentorSubjects, trackerSubject]);
