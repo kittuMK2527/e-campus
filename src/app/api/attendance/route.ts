@@ -12,10 +12,38 @@ export const maxDuration = 60; // seconds — bulk imports need breathing room
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
+function normalizeCohortTokens(value: unknown): string[] {
+  const raw = String(value || "")
+    .toLowerCase()
+    .replace(/\b1st\s*year\b|\b1st\b|\bfirst\b/g, " i ")
+    .replace(/\b2nd\s*year\b|\b2nd\b|\bsecond\b/g, " ii ")
+    .replace(/\b3rd\s*year\b|\b3rd\b|\bthird\b/g, " iii ")
+    .replace(/\b4th\s*year\b|\b4th\b|\bfourth\b/g, " iv ")
+    .replace(/\byear\b/g, " ")
+    .replace(/\bsem(?:ester)?\s*(?:i{1,3}|iv|vi{0,3}|[1-8])\b/g, " ");
+  return raw
+    .split(/[^a-z0-9]+/)
+    .map(t => t.trim())
+    .filter(Boolean);
+}
+
+function isCohortMatchBackend(planClassRaw: unknown, slotClassRaw: unknown): boolean {
+  const normalize = (v: unknown) => String(v || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const planClass = normalize(planClassRaw);
+  const slotClass = normalize(slotClassRaw);
+  if (planClass === "defaultcohort" || planClass === "" || !slotClass) return true;
+  if (planClass === slotClass || planClass.includes(slotClass) || slotClass.includes(planClass)) return true;
+  const planTokens = normalizeCohortTokens(planClassRaw);
+  const slotTokens = normalizeCohortTokens(slotClassRaw);
+  if (planTokens.length === 0 || slotTokens.length === 0) return false;
+  const shorter = planTokens.length <= slotTokens.length ? planTokens : slotTokens;
+  const longerSet = new Set(planTokens.length <= slotTokens.length ? slotTokens : planTokens);
+  return shorter.every(t => longerSet.has(t));
+}
+
 function hasMatchingVerifiedPlan(plans: any[], slot: any, dateStr: string): boolean {
   const normalize = (value: unknown) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const slotCourse = normalize(slot.course);
-  const slotClass = normalize(slot.classGroup || slot.classgroup);
 
   return plans.some(plan => {
     const planSubject = normalize(plan.subject);
@@ -23,10 +51,7 @@ function hasMatchingVerifiedPlan(plans: any[], slot: any, dateStr: string): bool
       return false;
     }
 
-    const planClass = normalize(plan.class_group);
-    const isDefaultCohort = planClass === "defaultcohort" || planClass === "";
-    const classMatches = isDefaultCohort || !slotClass || planClass === slotClass || planClass.includes(slotClass) || slotClass.includes(planClass);
-    if (!classMatches) return false;
+    if (!isCohortMatchBackend(plan.class_group, slot.classGroup || slot.classgroup)) return false;
 
     const startStr = plan.start_date ? String(plan.start_date).slice(0, 10) : "";
     const endStr = plan.end_date ? String(plan.end_date).slice(0, 10) : "";
